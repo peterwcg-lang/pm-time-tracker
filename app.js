@@ -1,0 +1,1246 @@
+(() => {
+  "use strict";
+
+  const STORAGE_KEYS = {
+    CACHE: "app_cache_v1",
+    ACTIVE: "active_timer",
+    WIP: "wip_paused_list",
+    QUEUE: "sync_queue",
+    SETTINGS: "pm_tracker_settings_v1"
+  };
+
+  const MAX_WIP = 3;
+  const PROJECT_CATEGORIES = ["全部", "代位", "道援", "汽週", "代位專席", "行政", "非工時"];
+  const MANUAL_NAME_PRESETS = ["全公司例行", "內部跨部門", "主管交辦", "新專案評估", "環哩匯支援"];
+
+  // 內建 Mock 測試資料（與實際試算表 Master_Projects / Master_Work_Items 結構 100% 一致）
+  const MOCK_WORK_ITEMS = [
+    { colOrder: 1, standardName: "窗口專案溝通", shortLabel: "窗口專案溝通", colorGroup: "淺藍", defaultQuickSort: 1, usageCount30d: 18 },
+    { colOrder: 2, standardName: "發文", shortLabel: "發文", colorGroup: "淺藍", defaultQuickSort: 2, usageCount30d: 9 },
+    { colOrder: 3, standardName: "SCS/NNS參數建置檢查", shortLabel: "SCS/NNS檢查", colorGroup: "淺藍", defaultQuickSort: 3, usageCount30d: 14 },
+    { colOrder: 4, standardName: "與業務溝通協調", shortLabel: "業務溝通協調", colorGroup: "淺藍", defaultQuickSort: 4, usageCount30d: 11 },
+    { colOrder: 5, standardName: "會議(內/外)", shortLabel: "會議(內/外)", colorGroup: "淺藍", defaultQuickSort: 5, usageCount30d: 16 },
+    { colOrder: 6, standardName: "FAQ建置", shortLabel: "FAQ建置", colorGroup: "淺藍", defaultQuickSort: 6, usageCount30d: 5 },
+    { colOrder: 7, standardName: "案件調查(含音檔側聽)", shortLabel: "案件調查", colorGroup: "淺藍", defaultQuickSort: 7, usageCount30d: 12 },
+    { colOrder: 8, standardName: "流程圖", shortLabel: "流程圖", colorGroup: "淺藍", defaultQuickSort: 8, usageCount30d: 3 },
+    { colOrder: 9, standardName: "各類手冊檔案", shortLabel: "各類手冊檔案", colorGroup: "淺藍", defaultQuickSort: 9, usageCount30d: 4 },
+    { colOrder: 10, standardName: "製作(溝通)線上宣導", shortLabel: "線上宣導", colorGroup: "淺藍", defaultQuickSort: 10, usageCount30d: 6 },
+    { colOrder: 11, standardName: "MIS溝通&系統設定調整", shortLabel: "MIS與系統設定", colorGroup: "淺藍", defaultQuickSort: 11, usageCount30d: 8 },
+    { colOrder: 12, standardName: "據點資料修正/緊急聯絡人修正", shortLabel: "據點與聯絡人修正", colorGroup: "淺藍", defaultQuickSort: 12, usageCount30d: 7 },
+    { colOrder: 13, standardName: "官網確認", shortLabel: "官網確認", colorGroup: "淺橘", defaultQuickSort: 13, usageCount30d: 5 },
+    { colOrder: 14, standardName: "報表相關", shortLabel: "報表相關", colorGroup: "淺橘", defaultQuickSort: 14, usageCount30d: 13 },
+    { colOrder: 15, standardName: "新訓授課(錄影/通關/結訓/交接)", shortLabel: "新訓授課", colorGroup: "亮黃", defaultQuickSort: 15, usageCount30d: 6 },
+    { colOrder: 16, standardName: "在職訓(開新線/新專案)授課(錄影/通關/結訓/交接)", shortLabel: "在職訓授課", colorGroup: "亮黃", defaultQuickSort: 16, usageCount30d: 4 },
+    { colOrder: 17, standardName: "回訓授課(錄影/通關/結訓/交接)", shortLabel: "回訓授課", colorGroup: "亮黃", defaultQuickSort: 17, usageCount30d: 3 },
+    { colOrder: 18, standardName: "其他訓練授課(錄影/通關/結訓/交接)", shortLabel: "其他訓練授課", colorGroup: "亮黃", defaultQuickSort: 18, usageCount30d: 2 },
+    { colOrder: 19, standardName: "訓練行政作業(包含排備課/教材/月考/課後測驗相關/結案/交接)", shortLabel: "訓練行政作業", colorGroup: "亮黃", defaultQuickSort: 19, usageCount30d: 5 },
+    { colOrder: 20, standardName: "被授課-參與各類(含線上)訓練課程(通關/課後測驗/交接)", shortLabel: "被授課參與訓練", colorGroup: "亮黃", defaultQuickSort: 20, usageCount30d: 2 },
+    { colOrder: 21, standardName: "外單位溝通(除業務之外的所有單位)", shortLabel: "外單位溝通", colorGroup: "淺藍", defaultQuickSort: 21, usageCount30d: 4 },
+    { colOrder: 22, standardName: "個人工作項目", shortLabel: "個人工作項目", colorGroup: "淺橘", defaultQuickSort: 22, usageCount30d: 7 },
+    { colOrder: 23, standardName: "行政庶務", shortLabel: "行政庶務", colorGroup: "淺藍", defaultQuickSort: 23, usageCount30d: 6 },
+    { colOrder: 24, standardName: "進線", shortLabel: "進線", colorGroup: "淺藍", defaultQuickSort: 24, usageCount30d: 3 },
+    { colOrder: 25, standardName: "稽核相關", shortLabel: "稽核相關", colorGroup: "淺橘", defaultQuickSort: 25, usageCount30d: 5 },
+    { colOrder: 26, standardName: "支援公司事項", shortLabel: "支援公司事項", colorGroup: "淺藍", defaultQuickSort: 26, usageCount30d: 4 },
+    { colOrder: 27, standardName: "休息(休假)", shortLabel: "休息(休假)", colorGroup: "淺藍", defaultQuickSort: 27, usageCount30d: 1 }
+  ];
+
+  const MOCK_PROJECTS = [
+    { clientCategory: "代位", clientCode: "007", clientName: "KIA", defaultWorkType: "外部專案", requireManualName: false, sortWeight: 1, isActive: true, usageCount30d: 24, topWorkItems30d: { "窗口專案溝通": 9, "案件調查(含音檔側聽)": 6, "報表相關": 5, "會議(內/外)": 4 } },
+    { clientCategory: "代位", clientCode: "027", clientName: "HTW", defaultWorkType: "外部專案", requireManualName: false, sortWeight: 2, isActive: true, usageCount30d: 21, topWorkItems30d: { "案件調查(含音檔側聽)": 8, "窗口專案溝通": 6, "據點資料修正/緊急聯絡人修正": 4, "報表相關": 3 } },
+    { clientCategory: "代位", clientCode: "053", clientName: "LEXUS", defaultWorkType: "外部專案", requireManualName: false, sortWeight: 3, isActive: true, usageCount30d: 17, topWorkItems30d: { "窗口專案溝通": 7, "SCS/NNS參數建置檢查": 5, "會議(內/外)": 3, "官網確認": 2 } },
+    { clientCategory: "代位", clientCode: "074", clientName: "BMW", defaultWorkType: "外部專案", requireManualName: false, sortWeight: 5, isActive: true, usageCount30d: 15, topWorkItems30d: { "案件調查(含音檔側聽)": 6, "窗口專案溝通": 5, "與業務溝通協調": 2, "報表相關": 2 } },
+    { clientCategory: "代位", clientCode: "063", clientName: "車美仕", defaultWorkType: "外部專案", requireManualName: false, sortWeight: 4, isActive: true, usageCount30d: 11, topWorkItems30d: {} },
+    { clientCategory: "代位", clientCode: "018", clientName: "JLR", defaultWorkType: "外部專案", requireManualName: false, sortWeight: 6, isActive: true, usageCount30d: 9, topWorkItems30d: {} },
+    { clientCategory: "代位", clientCode: "126", clientName: "富邦產險", defaultWorkType: "外部專案", requireManualName: false, sortWeight: 103, isActive: true, usageCount30d: 6, topWorkItems30d: {} },
+    { clientCategory: "道援", clientCode: "Q00", clientName: "全鋒汽車宅配", defaultWorkType: "外部專案", requireManualName: false, sortWeight: 201, isActive: true, usageCount30d: 5, topWorkItems30d: {} },
+    { clientCategory: "汽週", clientCode: "517", clientName: "歐力士租賃", defaultWorkType: "外部專案", requireManualName: false, sortWeight: 106, isActive: true, usageCount30d: 4, topWorkItems30d: {} },
+    { clientCategory: "代位專席", clientCode: "154", clientName: "和泰產險", defaultWorkType: "外部專案", requireManualName: false, sortWeight: 104, isActive: true, usageCount30d: 3, topWorkItems30d: {} },
+    { clientCategory: "行政", clientCode: "ALL", clientName: "全專案共用", defaultWorkType: "內部行政", requireManualName: true, sortWeight: 301, isActive: true, usageCount30d: 10, topWorkItems30d: { "報表相關": 4, "會議(內/外)": 3, "行政庶務": 2, "個人工作項目": 1 } },
+    { clientCategory: "行政", clientCode: "公司", clientName: "公司內部事項", defaultWorkType: "內部行政", requireManualName: true, sortWeight: 302, isActive: true, usageCount30d: 8, topWorkItems30d: {} },
+    { clientCategory: "非工時", clientCode: "OFF", clientName: "休息 / 休假", defaultWorkType: "非工時", requireManualName: false, sortWeight: 999, isActive: true, usageCount30d: 2, topWorkItems30d: { "休息(休假)": 2 } }
+  ];
+
+  const MOCK_RECENT_DESC = {
+    "007": ["確認據點聯絡人異動", "月報異常案件覆核", "週會簡報資料整理"],
+    "027": ["夜勤錯誤案件音檔側聽", "保固條例宣導更新", "車主投訴追蹤"],
+    "053": ["SCS 參數上線前檢查", "窗口確認下月排程"],
+    "074": ["中鎂服務中心輪值電話核對", "汎德內部通報追蹤"],
+    "ALL": ["11 月工時與 QA 錯誤數回填", "代位新系統需求討論"]
+  };
+
+  // 預設正式 GAS Web App API 端點（已部署並通過 bootstrap 實測驗證）
+  const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbzQkptOKsWc-t7TBJv4qvxQLZZftYrRB6DL0reXFYTAa_Izi79OgVDt1wNbWzyGZLal3A/exec";
+
+  // 狀態容器
+  const savedSettings = loadJson(STORAGE_KEYS.SETTINGS, null);
+  const initSettings = savedSettings && savedSettings.gasUrl
+    ? savedSettings
+    : { gasUrl: DEFAULT_GAS_URL, staffName: (savedSettings && savedSettings.staffName) || "愷蓁", mockMode: false };
+
+  const state = {
+    settings: initSettings,
+    cache: loadJson(STORAGE_KEYS.CACHE, null),
+    activeTimer: loadJson(STORAGE_KEYS.ACTIVE, null),
+    wipList: loadJson(STORAGE_KEYS.WIP, []),
+    syncQueue: loadJson(STORAGE_KEYS.QUEUE, []),
+    todayLogs: [],
+    activeTab: "timer",
+    selectedCat: "全部",
+    searchText: "",
+    sheetProject: null,
+    pendingNewTaskAfterConverge: null,
+    isSyncing: false
+  };
+
+  // 工具函式
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function saveJson(key, val) {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch {
+      // 忽略私密模式配額例外
+    }
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function taipeiNowParts(dateObj = new Date()) {
+    const fmt = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Taipei",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false
+    });
+    const parts = Object.fromEntries(fmt.formatToParts(dateObj).map((p) => [p.type, p.value]));
+    return {
+      ymd: `${parts.year}-${parts.month}-${parts.day}`,
+      ym: `${parts.year}-${parts.month}`,
+      hm: `${parts.hour}:${parts.minute}`,
+      hms: `${parts.hour}:${parts.minute}:${parts.second}`
+    };
+  }
+
+  function generateLogId() {
+    const p = taipeiNowParts();
+    const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
+    return `LOG-${p.ymd.replace(/-/g, "")}-${p.hms.replace(/:/g, "")}-${rand}`;
+  }
+
+  function formatDurationClock(totalSecs) {
+    const s = Math.max(0, Math.floor(totalSecs));
+    const hh = String(Math.floor(s / 3600)).padStart(2, "0");
+    const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+    const ss = String(s % 60).padStart(2, "0");
+    return `${hh}:${mm}:${ss}`;
+  }
+
+  function getActiveElapsedSec(timerObj) {
+    if (!timerObj) return 0;
+    const base = Number(timerObj.accumulatedSec) || 0;
+    const startMs = Date.parse(timerObj.startTimeISO);
+    const live = isNaN(startMs) ? 0 : Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+    return base + live;
+  }
+
+  function getColorGroupClass(colorGroup) {
+    if (colorGroup === "淺橘") return "grp-orange";
+    if (colorGroup === "亮黃") return "grp-yellow";
+    return "grp-blue";
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+  }
+
+  function getProjects() {
+    const list = (state.cache && Array.isArray(state.cache.projects) && state.cache.projects.length)
+      ? state.cache.projects
+      : MOCK_PROJECTS;
+    return [...list].filter((p) => p.isActive !== false).sort((a, b) => {
+      if ((b.usageCount30d || 0) !== (a.usageCount30d || 0)) {
+        return (b.usageCount30d || 0) - (a.usageCount30d || 0);
+      }
+      return (a.sortWeight || 9999) - (b.sortWeight || 9999);
+    });
+  }
+
+  function getWorkItems() {
+    const list = (state.cache && Array.isArray(state.cache.workItems) && state.cache.workItems.length)
+      ? state.cache.workItems
+      : MOCK_WORK_ITEMS;
+    return [...list].sort((a, b) => (a.colOrder || 0) - (b.colOrder || 0));
+  }
+
+  function getRecentDescriptions(clientCode) {
+    const map = (state.cache && state.cache.recentDescriptionsByCode) || MOCK_RECENT_DESC;
+    return Array.isArray(map[clientCode]) ? map[clientCode] : [];
+  }
+
+  function ensureInitialCache() {
+    if (!state.cache) {
+      state.cache = {
+        projects: MOCK_PROJECTS,
+        workItems: MOCK_WORK_ITEMS,
+        recentDescriptionsByCode: MOCK_RECENT_DESC,
+        todayLogs: []
+      };
+      saveJson(STORAGE_KEYS.CACHE, state.cache);
+    }
+    state.todayLogs = Array.isArray(state.cache.todayLogs) ? state.cache.todayLogs : [];
+  }
+
+  // ===== 後端 API 溝通（嚴守 text/plain;charset=utf-8 CORS 規範）=====
+  async function fetchBootstrapSilent() {
+    if (state.settings.mockMode || !state.settings.gasUrl) {
+      updateTopbarStatus();
+      return;
+    }
+    if (!navigator.onLine) {
+      updateTopbarStatus();
+      return;
+    }
+    try {
+      const today = taipeiNowParts().ymd;
+      const sep = state.settings.gasUrl.includes("?") ? "&" : "?";
+      const url = `${state.settings.gasUrl}${sep}action=bootstrap&date=${encodeURIComponent(today)}`;
+      const resp = await fetch(url, { method: "GET" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      if (!data.ok) throw new Error(data.error || "bootstrap 失敗");
+
+      state.cache = {
+        projects: data.projects || [],
+        workItems: data.workItems || [],
+        recentDescriptionsByCode: data.recentDescriptionsByCode || {},
+        todayLogs: data.todayLogs || [],
+        updatedAt: data.serverTime || taipeiNowParts().hms
+      };
+      state.todayLogs = mergeLogsWithQueue(state.cache.todayLogs);
+      saveJson(STORAGE_KEYS.CACHE, state.cache);
+      renderAll();
+    } catch (err) {
+      showToast(`背景同步略過：${String(err.message || err).slice(0, 36)}`);
+    } finally {
+      updateTopbarStatus();
+    }
+  }
+
+  async function flushSyncQueue() {
+    if (state.isSyncing || state.syncQueue.length === 0) {
+      updateTopbarStatus();
+      return;
+    }
+    if (state.settings.mockMode || !state.settings.gasUrl) {
+      // Mock 模式：直接標記已同步（模擬成功）
+      const syncedIds = new Set(state.syncQueue.map((q) => q.logId));
+      state.syncQueue = [];
+      saveJson(STORAGE_KEYS.QUEUE, state.syncQueue);
+      state.todayLogs = state.todayLogs.map((l) =>
+        syncedIds.has(l.logId) ? { ...l, syncStatus: "synced" } : l
+      );
+      if (state.cache) {
+        state.cache.todayLogs = state.todayLogs;
+        saveJson(STORAGE_KEYS.CACHE, state.cache);
+      }
+      renderTodayView();
+      updateTopbarStatus();
+      return;
+    }
+    if (!navigator.onLine) {
+      updateTopbarStatus();
+      return;
+    }
+
+    state.isSyncing = true;
+    updateTopbarStatus();
+    const remaining = [];
+    let successCount = 0;
+
+    for (const payload of state.syncQueue) {
+      try {
+        const resp = await fetch(state.settings.gasUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "append_log", payload })
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const res = await resp.json();
+        if (!res.ok) throw new Error(res.error || "寫入失敗");
+        successCount++;
+        state.todayLogs = state.todayLogs.map((l) =>
+          l.logId === payload.logId ? { ...l, syncStatus: "synced" } : l
+        );
+      } catch {
+        remaining.push(payload);
+      }
+    }
+
+    state.syncQueue = remaining;
+    saveJson(STORAGE_KEYS.QUEUE, state.syncQueue);
+    if (state.cache) {
+      state.cache.todayLogs = state.todayLogs;
+      saveJson(STORAGE_KEYS.CACHE, state.cache);
+    }
+    state.isSyncing = false;
+    renderTodayView();
+    updateTopbarStatus();
+    if (successCount > 0) {
+      showToast(`已同步 ${successCount} 筆工時至試算表`);
+    }
+  }
+
+  function mergeLogsWithQueue(serverLogs) {
+    const map = new Map();
+    for (const s of serverLogs || []) {
+      map.set(s.logId, { ...s, syncStatus: "synced" });
+    }
+    const today = taipeiNowParts().ymd;
+    for (const q of state.syncQueue) {
+      if (q.workDate === today && !map.has(q.logId)) {
+        map.set(q.logId, { ...q, syncStatus: "pending" });
+      }
+    }
+    return [...map.values()].sort((a, b) => String(b.startTime || "").localeCompare(String(a.startTime || "")));
+  }
+
+  function enqueueAndOptimisticRecord(payload) {
+    // 1. 樂觀更新本地頻率與歷史說明
+    if (state.cache && payload.clientCode) {
+      const p = (state.cache.projects || []).find((x) => x.clientCode === payload.clientCode);
+      if (p) {
+        p.usageCount30d = (p.usageCount30d || 0) + 1;
+        if (payload.workItemName) {
+          p.topWorkItems30d = p.topWorkItems30d || {};
+          p.topWorkItems30d[payload.workItemName] = (p.topWorkItems30d[payload.workItemName] || 0) + 1;
+        }
+      }
+      if (payload.workDescription && payload.workDescription !== payload.workItemName) {
+        state.cache.recentDescriptionsByCode = state.cache.recentDescriptionsByCode || {};
+        const arr = state.cache.recentDescriptionsByCode[payload.clientCode] || [];
+        const nextArr = [payload.workDescription, ...arr.filter((x) => x !== payload.workDescription)].slice(0, 5);
+        state.cache.recentDescriptionsByCode[payload.clientCode] = nextArr;
+      }
+    }
+
+    // 2. 寫入 sync_queue 與今日列表
+    state.syncQueue.push(payload);
+    saveJson(STORAGE_KEYS.QUEUE, state.syncQueue);
+    const today = taipeiNowParts().ymd;
+    if (payload.workDate === today) {
+      state.todayLogs = [{ ...payload, syncStatus: "pending" }, ...state.todayLogs];
+      if (state.cache) {
+        state.cache.todayLogs = state.todayLogs;
+        saveJson(STORAGE_KEYS.CACHE, state.cache);
+      }
+    }
+
+    renderAll();
+    // 背景非同步送出
+    setTimeout(() => flushSyncQueue(), 120);
+  }
+
+  function buildPayloadFromTask(taskObj, wipStatus = "已完成", extraNote = "") {
+    const endDate = new Date();
+    const endParts = taipeiNowParts(endDate);
+    const elapsedSec = getActiveElapsedSec(taskObj);
+    const durationMins = Math.max(1, Math.round(elapsedSec / 60));
+    const durationHours = Math.round((durationMins / 60) * 100) / 100;
+    const startObj = new Date(Date.parse(taskObj.firstStartISO || taskObj.startTimeISO) || Date.now());
+    const startParts = taipeiNowParts(startObj);
+    const proj = taskObj.project || {};
+    const item = taskObj.workItem || {};
+    const standardName = item.standardName || "個人工作項目";
+    const desc = String(taskObj.workDescription || "").trim() || standardName;
+
+    return {
+      logId: generateLogId(),
+      workDate: endParts.ymd,
+      execMonth: endParts.ym,
+      startTime: startParts.hm,
+      endTime: endParts.hm,
+      durationMins,
+      durationHours,
+      workType: proj.defaultWorkType || "外部專案",
+      clientCategory: proj.clientCategory || "",
+      clientCode: String(proj.clientCode || ""),
+      clientNameManual: String(taskObj.clientNameManual || "").trim(),
+      workItemName: standardName,
+      workDescription: desc,
+      staffName: state.settings.staffName || "愷蓁",
+      recordMode: taskObj.isTempInterrupt ? "插單" : "即時",
+      isInterruption: Boolean(taskObj.isInterruption || taskObj.isTempInterrupt),
+      wipStatus,
+      extraNote
+    };
+  }
+
+  // ===== 核心計時與 WIP 上限 3 狀態機 =====
+  function startNewTaskFlow(newTaskDraft) {
+    // 若目前有計時中任務，需轉入 WIP 掛起；若 WIP 已滿 3 項則強制收斂
+    if (state.activeTimer && state.wipList.length >= MAX_WIP) {
+      state.pendingNewTaskAfterConverge = newTaskDraft;
+      openWipConvergeModal();
+      return false;
+    }
+
+    if (state.activeTimer) {
+      pauseActiveTimerSilent();
+    }
+
+    const nowIso = new Date().toISOString();
+    state.activeTimer = {
+      ...newTaskDraft,
+      firstStartISO: newTaskDraft.firstStartISO || nowIso,
+      startTimeISO: nowIso,
+      accumulatedSec: Number(newTaskDraft.accumulatedSec) || 0
+    };
+    saveJson(STORAGE_KEYS.ACTIVE, state.activeTimer);
+    renderTimerCard();
+    renderWipTray();
+    return true;
+  }
+
+  function pauseActiveTimerSilent() {
+    if (!state.activeTimer) return;
+    const pausedItem = {
+      ...state.activeTimer,
+      accumulatedSec: getActiveElapsedSec(state.activeTimer),
+      pausedAtISO: new Date().toISOString()
+    };
+    state.wipList = [pausedItem, ...state.wipList].slice(0, MAX_WIP);
+    state.activeTimer = null;
+    saveJson(STORAGE_KEYS.WIP, state.wipList);
+    saveJson(STORAGE_KEYS.ACTIVE, null);
+  }
+
+  function handlePauseClick() {
+    if (!state.activeTimer) return;
+    if (state.wipList.length >= MAX_WIP) {
+      state.pendingNewTaskAfterConverge = null;
+      openWipConvergeModal();
+      return;
+    }
+    pauseActiveTimerSilent();
+    renderTimerCard();
+    renderWipTray();
+    showToast("已暫停並放入掛起列");
+  }
+
+  function resumeWipAtIndex(idx) {
+    const target = state.wipList[idx];
+    if (!target) return;
+    const nextWip = state.wipList.filter((_, i) => i !== idx);
+    if (state.activeTimer) {
+      const swapped = {
+        ...state.activeTimer,
+        accumulatedSec: getActiveElapsedSec(state.activeTimer),
+        pausedAtISO: new Date().toISOString()
+      };
+      nextWip.unshift(swapped);
+    }
+    state.wipList = nextWip.slice(0, MAX_WIP);
+    state.activeTimer = {
+      ...target,
+      startTimeISO: new Date().toISOString()
+    };
+    saveJson(STORAGE_KEYS.WIP, state.wipList);
+    saveJson(STORAGE_KEYS.ACTIVE, state.activeTimer);
+    renderTimerCard();
+    renderWipTray();
+    showToast(`已恢復：${target.isTempInterrupt ? "臨時插單" : `${target.project.clientCode} ${target.project.clientName}`}`);
+  }
+
+  function handleCompleteClick() {
+    if (!state.activeTimer) return;
+    if (state.activeTimer.isTempInterrupt) {
+      openInterruptSettleModal();
+      return;
+    }
+    const payload = buildPayloadFromTask(state.activeTimer, "已完成");
+    state.activeTimer = null;
+    saveJson(STORAGE_KEYS.ACTIVE, null);
+    enqueueAndOptimisticRecord(payload);
+    showToast(`已完成結算（${payload.durationMins} 分鐘）`);
+  }
+
+  function handleStartTempInterrupt() {
+    const started = startNewTaskFlow({
+      project: { clientCategory: "插單", clientCode: "TEMP", clientName: "臨時插單（結算時補選）", defaultWorkType: "外部專案" },
+      workItem: { standardName: "", shortLabel: "突發任務處理中" },
+      isTempInterrupt: true,
+      isInterruption: true,
+      workDescription: "",
+      clientNameManual: ""
+    });
+    if (started) {
+      showToast("⚡ 臨時插單計時已開跑");
+    }
+  }
+
+  // ===== UI 渲染 =====
+  function updateTopbarStatus() {
+    const dot = document.getElementById("onlineDot");
+    const modeBadge = document.getElementById("modeBadge");
+    const syncText = document.getElementById("syncBadgeText");
+    const syncBtn = document.getElementById("syncBadgeBtn");
+
+    const online = navigator.onLine;
+    dot.classList.toggle("offline", !online);
+
+    const isMock = state.settings.mockMode || !state.settings.gasUrl;
+    modeBadge.textContent = isMock ? "Mock 測試" : "正式連線";
+    modeBadge.classList.toggle("live", !isMock);
+
+    const qLen = state.syncQueue.length;
+    if (state.isSyncing) {
+      syncText.textContent = "同步中...";
+      syncBtn.classList.remove("pending");
+    } else if (!online) {
+      syncText.textContent = `離線（待補 ${qLen}）`;
+      syncBtn.classList.add("pending");
+    } else if (qLen > 0) {
+      syncText.textContent = `待補送 ${qLen} 筆`;
+      syncBtn.classList.add("pending");
+    } else {
+      syncText.textContent = "已同步";
+      syncBtn.classList.remove("pending");
+    }
+  }
+
+  function renderTimerCard() {
+    const card = document.getElementById("activeTimerCard");
+    const pill = document.getElementById("timerStatusPill");
+    const startedAt = document.getElementById("timerStartedAt");
+    const projRow = document.getElementById("timerProjectRow");
+    const itemRow = document.getElementById("timerItemRow");
+    const clock = document.getElementById("timerClock");
+    const btnComp = document.getElementById("btnCompleteTimer");
+    const btnPause = document.getElementById("btnPauseTimer");
+
+    const t = state.activeTimer;
+    if (!t) {
+      card.className = "timer-card";
+      pill.textContent = "待命中";
+      startedAt.textContent = "選擇右側專案 2 步開跑";
+      projRow.textContent = "尚未開始計時";
+      itemRow.textContent = "點選常用專案卡片或「臨時插單」立即啟動";
+      clock.textContent = "00:00:00";
+      btnComp.disabled = true;
+      btnPause.disabled = true;
+      return;
+    }
+
+    card.className = t.isTempInterrupt ? "timer-card running interrupt" : "timer-card running";
+    pill.textContent = t.isTempInterrupt ? "⚡ 臨時插單計時中" : "● 計時進行中";
+    const startHM = taipeiNowParts(new Date(Date.parse(t.firstStartISO || t.startTimeISO) || Date.now())).hm;
+    startedAt.textContent = `起算 ${startHM}`;
+    if (t.isTempInterrupt) {
+      projRow.textContent = "⚡ 臨時插單（結算時補選歸屬）";
+      itemRow.textContent = "完成後將彈出專案代號與 27 項工作項目補選";
+    } else {
+      const manualTag = t.clientNameManual ? `（${t.clientNameManual}）` : "";
+      projRow.textContent = `${t.project.clientCode} ${t.project.clientName}${manualTag}`;
+      const descPart = t.workDescription ? ` ｜ ${t.workDescription}` : "";
+      itemRow.textContent = `${t.workItem.shortLabel}${descPart}`;
+    }
+    clock.textContent = formatDurationClock(getActiveElapsedSec(t));
+    btnComp.disabled = false;
+    btnPause.disabled = false;
+  }
+
+  function renderWipTray() {
+    const tray = document.getElementById("wipTray");
+    const counter = document.getElementById("wipCounter");
+    counter.textContent = `${state.wipList.length} / ${MAX_WIP}`;
+    counter.classList.toggle("full", state.wipList.length >= MAX_WIP);
+
+    if (state.wipList.length === 0) {
+      tray.innerHTML = '<div class="wip-empty">目前沒有掛起任務</div>';
+      return;
+    }
+
+    tray.innerHTML = state.wipList
+      .map((item, idx) => {
+        const mins = Math.max(1, Math.round((item.accumulatedSec || 0) / 60));
+        const title = item.isTempInterrupt
+          ? "⚡ 臨時插單"
+          : `${item.project.clientCode} ${item.project.clientName}`;
+        const sub = item.isTempInterrupt ? "待補選歸屬" : item.workItem.shortLabel;
+        return `
+          <button class="wip-pill" type="button" data-wip-idx="${idx}">
+            <strong>${escapeHtml(title)}</strong>
+            <span>${escapeHtml(sub)} · ${mins}m</span>
+          </button>`;
+      })
+      .join("");
+  }
+
+  function renderTop4Projects() {
+    const grid = document.getElementById("top4ProjectsGrid");
+    const top4 = getProjects().slice(0, 4);
+    grid.innerHTML = top4
+      .map(
+        (p) => `
+        <button class="proj-card-lg" type="button" data-project-code="${escapeHtml(p.clientCode)}">
+          <div class="proj-code-row">
+            <span class="code-badge">${escapeHtml(p.clientCode)}</span>
+            <span class="cat-tag">${escapeHtml(p.clientCategory)}</span>
+          </div>
+          <div class="proj-name-lg">${escapeHtml(p.clientName)}</div>
+          <div class="proj-usage-meta">近 30 天 ${p.usageCount30d || 0} 次</div>
+        </button>`
+      )
+      .join("");
+  }
+
+  function renderAllProjectsSection() {
+    const catTabs = document.getElementById("projectCatTabs");
+    catTabs.innerHTML = PROJECT_CATEGORIES.map(
+      (cat) => `
+        <button class="cat-tab-btn ${state.selectedCat === cat ? "active" : ""}" type="button" data-cat="${escapeHtml(cat)}">
+          ${escapeHtml(cat)}
+        </button>`
+    ).join("");
+
+    const kw = state.searchText.trim().toLowerCase();
+    const filtered = getProjects().filter((p) => {
+      if (state.selectedCat !== "全部" && p.clientCategory !== state.selectedCat) return false;
+      if (!kw) return true;
+      return (
+        String(p.clientCode).toLowerCase().includes(kw) ||
+        String(p.clientName).toLowerCase().includes(kw) ||
+        String(p.clientCategory).toLowerCase().includes(kw)
+      );
+    });
+
+    const listEl = document.getElementById("allProjectsList");
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div class="wip-empty">找不到符合的啟用專案</div>';
+      return;
+    }
+    listEl.innerHTML = filtered
+      .map(
+        (p) => `
+        <button class="proj-mini-btn" type="button" data-project-code="${escapeHtml(p.clientCode)}">
+          <span class="code">${escapeHtml(p.clientCode)} · ${escapeHtml(p.clientCategory)}</span>
+          <span class="name">${escapeHtml(p.clientName)}</span>
+        </button>`
+      )
+      .join("");
+  }
+
+  // ===== 2 步底部抽屜：選擇工作項目 ➔ 非阻塞微面板 =====
+  function openWorkItemSheet(projectCode) {
+    const proj = getProjects().find((p) => p.clientCode === projectCode);
+    if (!proj) return;
+    state.sheetProject = proj;
+
+    document.getElementById("sheetSubtitle").textContent = `${proj.clientCode} ${proj.clientName}（${proj.clientCategory}）`;
+    document.getElementById("sheetTitle").textContent = "選擇工作項目（點選即開跑）";
+    document.getElementById("sheetStepSelect").classList.remove("hidden");
+    document.getElementById("sheetStepMicro").classList.add("hidden");
+
+    const allItems = getWorkItems();
+    const projFreq = proj.topWorkItems30d || {};
+    const top4Items = [...allItems]
+      .sort((a, b) => {
+        const fa = projFreq[a.standardName] || 0;
+        const fb = projFreq[b.standardName] || 0;
+        if (fb !== fa) return fb - fa;
+        if ((b.usageCount30d || 0) !== (a.usageCount30d || 0)) return (b.usageCount30d || 0) - (a.usageCount30d || 0);
+        return (a.defaultQuickSort || 99) - (b.defaultQuickSort || 99);
+      })
+      .slice(0, 4);
+
+    document.getElementById("sheetTop4Items").innerHTML = top4Items
+      .map(
+        (w) => `
+        <button class="work-item-btn lg ${getColorGroupClass(w.colorGroup)}" type="button" data-work-item="${escapeHtml(w.standardName)}">
+          ${escapeHtml(w.shortLabel)}
+        </button>`
+      )
+      .join("");
+
+    document.getElementById("sheetAll27Items").innerHTML = allItems
+      .map(
+        (w) => `
+        <button class="work-item-btn ${getColorGroupClass(w.colorGroup)}" type="button" data-work-item="${escapeHtml(w.standardName)}">
+          ${escapeHtml(w.shortLabel)}
+        </button>`
+      )
+      .join("");
+
+    document.getElementById("workItemSheetBackdrop").classList.remove("hidden");
+  }
+
+  function handleSelectWorkItem(standardName) {
+    const proj = state.sheetProject;
+    const item = getWorkItems().find((w) => w.standardName === standardName);
+    if (!proj || !item) return;
+
+    const started = startNewTaskFlow({
+      project: proj,
+      workItem: item,
+      isTempInterrupt: false,
+      isInterruption: false,
+      workDescription: "",
+      clientNameManual: ""
+    });
+
+    if (!started) {
+      // 觸發 WIP 滿 3 項強制收斂，先關閉抽屜
+      closeWorkItemSheet();
+      return;
+    }
+
+    // 非阻塞開跑：立即切換為選填微面板
+    document.getElementById("sheetTitle").textContent = `${item.shortLabel}（計時中）`;
+    document.getElementById("sheetStepSelect").classList.add("hidden");
+    document.getElementById("sheetStepMicro").classList.remove("hidden");
+
+    const manualWrap = document.getElementById("microManualNameWrap");
+    const manualInput = document.getElementById("microManualNameInput");
+    manualInput.value = "";
+    if (proj.requireManualName) {
+      manualWrap.classList.remove("hidden");
+      document.getElementById("microManualQuickChips").innerHTML = MANUAL_NAME_PRESETS.map(
+        (preset) => `<button type="button" class="chip-btn" data-manual-preset="${escapeHtml(preset)}">${escapeHtml(preset)}</button>`
+      ).join("");
+    } else {
+      manualWrap.classList.add("hidden");
+    }
+
+    const recent = getRecentDescriptions(proj.clientCode);
+    document.getElementById("microDescInput").value = "";
+    document.getElementById("microInterruptToggle").checked = false;
+    document.getElementById("microRecentDescChips").innerHTML = recent.length
+      ? recent.map((d) => `<button type="button" class="chip-btn" data-desc-chip="${escapeHtml(d)}">${escapeHtml(d)}</button>`).join("")
+      : '<span class="panel-hint">尚無近期說明紀錄</span>';
+  }
+
+  function saveMicroDetailsToActive() {
+    if (!state.activeTimer) return;
+    const desc = document.getElementById("microDescInput").value.trim();
+    const manual = document.getElementById("microManualNameInput").value.trim();
+    const isInt = document.getElementById("microInterruptToggle").checked;
+    state.activeTimer.workDescription = desc;
+    state.activeTimer.clientNameManual = manual;
+    state.activeTimer.isInterruption = isInt;
+    saveJson(STORAGE_KEYS.ACTIVE, state.activeTimer);
+    renderTimerCard();
+  }
+
+  function closeWorkItemSheet() {
+    document.getElementById("workItemSheetBackdrop").classList.add("hidden");
+    state.sheetProject = null;
+  }
+
+  // ===== WIP 滿 3 項強制收斂 Modal =====
+  function openWipConvergeModal() {
+    const listEl = document.getElementById("wipConvergeList");
+    listEl.innerHTML = state.wipList
+      .map((item, idx) => {
+        const mins = Math.max(1, Math.round((item.accumulatedSec || 0) / 60));
+        const title = item.isTempInterrupt ? "⚡ 臨時插單" : `${item.project.clientCode} ${item.project.clientName}`;
+        const sub = item.isTempInterrupt ? "突發插單" : item.workItem.shortLabel;
+        return `
+          <div class="converge-item">
+            <div class="converge-title">${escapeHtml(title)}</div>
+            <div class="converge-meta">${escapeHtml(sub)} ｜ 累計 ${mins} 分鐘</div>
+            <div class="converge-actions">
+              <button type="button" class="btn-mini-ok" data-converge-idx="${idx}" data-converge-action="done">✓ 標記已完成</button>
+              <button type="button" class="btn-mini-defer" data-converge-idx="${idx}" data-converge-action="defer">📅 延後至明日待辦</button>
+            </div>
+          </div>`;
+      })
+      .join("");
+    document.getElementById("wipFullModal").classList.remove("hidden");
+  }
+
+  function handleWipConvergeAction(idx, action) {
+    const target = state.wipList[idx];
+    if (!target) return;
+    const wipStatus = action === "done" ? "已完成" : "延後待辦";
+    const payload = buildPayloadFromTask(target, wipStatus, action === "defer" ? "WIP滿3項延後明日" : "");
+    state.wipList = state.wipList.filter((_, i) => i !== idx);
+    saveJson(STORAGE_KEYS.WIP, state.wipList);
+    enqueueAndOptimisticRecord(payload);
+
+    document.getElementById("wipFullModal").classList.add("hidden");
+    showToast(`已將掛起任務標記為「${wipStatus}」`);
+
+    if (state.pendingNewTaskAfterConverge) {
+      const nextDraft = state.pendingNewTaskAfterConverge;
+      state.pendingNewTaskAfterConverge = null;
+      startNewTaskFlow(nextDraft);
+    } else {
+      handlePauseClick();
+    }
+  }
+
+  // ===== 臨時插單強制歸屬補選 Modal =====
+  function openInterruptSettleModal() {
+    const t = state.activeTimer;
+    if (!t) return;
+    const mins = Math.max(1, Math.round(getActiveElapsedSec(t) / 60));
+    document.getElementById("intModalMeta").textContent = `本次插單累計 ${mins} 分鐘，請補選歸屬專案與工作項目後結算寫入：`;
+
+    const projSel = document.getElementById("intProjectSelect");
+    projSel.innerHTML = getProjects()
+      .map((p) => `<option value="${escapeHtml(p.clientCode)}">${escapeHtml(p.clientCode)} ${escapeHtml(p.clientName)} (${escapeHtml(p.clientCategory)})</option>`)
+      .join("");
+
+    const itemSel = document.getElementById("intWorkItemSelect");
+    itemSel.innerHTML = getWorkItems()
+      .map((w) => `<option value="${escapeHtml(w.standardName)}">${escapeHtml(w.shortLabel)} — ${escapeHtml(w.colorGroup)}</option>`)
+      .join("");
+
+    document.getElementById("intDescInput").value = "";
+    document.getElementById("intManualNameInput").value = "";
+    syncManualNameVisibility(projSel.value, "intManualNameWrap");
+    document.getElementById("interruptSettleModal").classList.remove("hidden");
+  }
+
+  function handleConfirmInterruptSettle() {
+    if (!state.activeTimer) return;
+    const code = document.getElementById("intProjectSelect").value;
+    const stdName = document.getElementById("intWorkItemSelect").value;
+    const proj = getProjects().find((p) => p.clientCode === code);
+    const item = getWorkItems().find((w) => w.standardName === stdName);
+    if (!proj || !item) return;
+
+    const manual = document.getElementById("intManualNameInput").value.trim();
+    if (proj.requireManualName && !manual) {
+      showToast("此專案須填寫手動客戶／專案名稱");
+      return;
+    }
+
+    const updatedTask = {
+      ...state.activeTimer,
+      project: proj,
+      workItem: item,
+      clientNameManual: manual,
+      workDescription: document.getElementById("intDescInput").value.trim()
+    };
+    const payload = buildPayloadFromTask(updatedTask, "已完成");
+    state.activeTimer = null;
+    saveJson(STORAGE_KEYS.ACTIVE, null);
+    document.getElementById("interruptSettleModal").classList.add("hidden");
+    enqueueAndOptimisticRecord(payload);
+    showToast(`⚡ 插單已歸屬至 ${proj.clientCode} ${proj.clientName}（${payload.durationMins}m）`);
+  }
+
+  // ===== 補登工時分頁（含時間軸重疊防護）=====
+  function initBackfillForm() {
+    const now = taipeiNowParts();
+    document.getElementById("bfDate").value = now.ymd;
+    document.getElementById("bfEndTime").value = now.hm;
+    const startDt = new Date(Date.now() - 30 * 60000);
+    document.getElementById("bfStartTime").value = taipeiNowParts(startDt).hm;
+
+    const projSel = document.getElementById("bfProjectSelect");
+    projSel.innerHTML = getProjects()
+      .map((p) => `<option value="${escapeHtml(p.clientCode)}">${escapeHtml(p.clientCode)} ${escapeHtml(p.clientName)} (${escapeHtml(p.clientCategory)})</option>`)
+      .join("");
+
+    const itemSel = document.getElementById("bfWorkItemSelect");
+    itemSel.innerHTML = getWorkItems()
+      .map((w) => `<option value="${escapeHtml(w.standardName)}">${escapeHtml(w.shortLabel)} — ${escapeHtml(w.colorGroup)}</option>`)
+      .join("");
+
+    syncManualNameVisibility(projSel.value, "bfManualNameWrap");
+    renderBackfillRecentChips(projSel.value);
+    checkBackfillOverlap();
+  }
+
+  function syncManualNameVisibility(clientCode, wrapId) {
+    const proj = getProjects().find((p) => p.clientCode === clientCode);
+    const wrap = document.getElementById(wrapId);
+    if (proj && proj.requireManualName) {
+      wrap.classList.remove("hidden");
+    } else {
+      wrap.classList.add("hidden");
+    }
+  }
+
+  function renderBackfillRecentChips(clientCode) {
+    const chips = getRecentDescriptions(clientCode);
+    const box = document.getElementById("bfRecentChips");
+    box.innerHTML = chips
+      .map((d) => `<button type="button" class="chip-btn" data-bf-desc="${escapeHtml(d)}">${escapeHtml(d)}</button>`)
+      .join("");
+  }
+
+  function hmToMins(hm) {
+    const m = String(hm || "").match(/^(\d{2}):(\d{2})/);
+    return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
+  }
+
+  function checkBackfillOverlap() {
+    const warn = document.getElementById("bfOverlapWarn");
+    const dateVal = document.getElementById("bfDate").value;
+    const sMin = hmToMins(document.getElementById("bfStartTime").value);
+    const eMin = hmToMins(document.getElementById("bfEndTime").value);
+
+    if (sMin < 0 || eMin < 0) {
+      warn.classList.add("hidden");
+      return { hasError: false };
+    }
+    if (eMin <= sMin) {
+      warn.textContent = "⚠️ 結束時間必須晚於開始時間";
+      warn.classList.remove("hidden");
+      return { hasError: true, msg: "結束時間必須晚於開始時間" };
+    }
+
+    const overlaps = state.todayLogs.filter((l) => {
+      if (l.workDate !== dateVal) return false;
+      const ls = hmToMins(l.startTime);
+      const le = hmToMins(l.endTime);
+      return ls >= 0 && le > ls && sMin < le && eMin > ls;
+    });
+
+    if (overlaps.length > 0) {
+      const first = overlaps[0];
+      warn.textContent = `⚠️ 與既有紀錄「${first.startTime}~${first.endTime} ${first.clientCode} ${first.workItemName}」時段重疊，請調整起迄時間`;
+      warn.classList.remove("hidden");
+      return { hasError: true, msg: "時段與既有紀錄重疊" };
+    }
+
+    warn.classList.add("hidden");
+    return { hasError: false };
+  }
+
+  function handleBackfillSubmit(ev) {
+    ev.preventDefault();
+    const check = checkBackfillOverlap();
+    if (check.hasError) {
+      showToast(check.msg);
+      return;
+    }
+
+    const workDate = document.getElementById("bfDate").value;
+    const startTime = document.getElementById("bfStartTime").value;
+    const endTime = document.getElementById("bfEndTime").value;
+    const durationMins = hmToMins(endTime) - hmToMins(startTime);
+    const durationHours = Math.round((durationMins / 60) * 100) / 100;
+    const code = document.getElementById("bfProjectSelect").value;
+    const stdName = document.getElementById("bfWorkItemSelect").value;
+    const proj = getProjects().find((p) => p.clientCode === code);
+    const item = getWorkItems().find((w) => w.standardName === stdName);
+    if (!proj || !item) return;
+
+    const manual = document.getElementById("bfManualName").value.trim();
+    if (proj.requireManualName && !manual) {
+      showToast("此專案須填寫手動客戶／專案名稱");
+      return;
+    }
+
+    const desc = document.getElementById("bfDescInput").value.trim() || item.standardName;
+    const payload = {
+      logId: generateLogId(),
+      workDate,
+      execMonth: workDate.slice(0, 7),
+      startTime,
+      endTime,
+      durationMins,
+      durationHours,
+      workType: proj.defaultWorkType || "外部專案",
+      clientCategory: proj.clientCategory || "",
+      clientCode: String(proj.clientCode),
+      clientNameManual: manual,
+      workItemName: item.standardName,
+      workDescription: desc,
+      staffName: state.settings.staffName || "愷蓁",
+      recordMode: "補登",
+      isInterruption: document.getElementById("bfInterruptCheck").checked,
+      wipStatus: "已完成",
+      extraNote: ""
+    };
+
+    enqueueAndOptimisticRecord(payload);
+    document.getElementById("bfDescInput").value = "";
+    document.getElementById("bfInterruptCheck").checked = false;
+    showToast(`✅ 已補登 ${proj.clientCode} ${item.shortLabel}（${durationMins}m）`);
+    switchTab("today");
+  }
+
+  // ===== 今日紀錄分頁 =====
+  function renderTodayView() {
+    const today = taipeiNowParts().ymd;
+    const logs = state.todayLogs.filter((l) => l.workDate === today);
+    const totalMins = logs.reduce((acc, l) => acc + (Number(l.durationMins) || 0), 0);
+
+    document.getElementById("todayCountVal").textContent = String(logs.length);
+    document.getElementById("todayHoursVal").textContent = `${(totalMins / 60).toFixed(2)} hr`;
+    document.getElementById("pendingQueueVal").textContent = String(state.syncQueue.length);
+
+    const listEl = document.getElementById("todayLogsList");
+    if (logs.length === 0) {
+      listEl.innerHTML = '<div class="wip-empty">今日尚無工時紀錄，請回到「計時」開始第一個任務</div>';
+      return;
+    }
+
+    listEl.innerHTML = logs
+      .map((l) => {
+        const isSynced = l.syncStatus === "synced";
+        const intTag = l.isInterruption ? '<span class="sync-tag pending">⚡ 插單</span>' : "";
+        const deferTag = l.wipStatus === "延後待辦" ? '<span class="sync-tag pending">延後待辦</span>' : "";
+        return `
+          <article class="log-card">
+            <div class="log-main">
+              <div class="log-top">
+                <span class="code-badge">${escapeHtml(l.clientCode)}</span>
+                <span class="log-time">${escapeHtml(l.startTime)}–${escapeHtml(l.endTime)} (${l.durationMins}m)</span>
+                ${intTag}
+                ${deferTag}
+              </div>
+              <div class="log-title">${escapeHtml(l.workItemName)}${l.clientNameManual ? ` · ${escapeHtml(l.clientNameManual)}` : ""}</div>
+              <div class="log-desc">${escapeHtml(l.workDescription)}</div>
+            </div>
+            <span class="sync-tag ${isSynced ? "synced" : "pending"}">${isSynced ? "已同步" : "待補送"}</span>
+          </article>`;
+      })
+      .join("");
+  }
+
+  function switchTab(tabName) {
+    state.activeTab = tabName;
+    document.querySelectorAll(".tab-view").forEach((el) => el.classList.remove("active"));
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.tab === tabName);
+    });
+    if (tabName === "timer") document.getElementById("viewTimer").classList.add("active");
+    if (tabName === "backfill") {
+      document.getElementById("viewBackfill").classList.add("active");
+      initBackfillForm();
+    }
+    if (tabName === "today") {
+      document.getElementById("viewToday").classList.add("active");
+      renderTodayView();
+    }
+  }
+
+  function renderAll() {
+    updateTopbarStatus();
+    renderTimerCard();
+    renderWipTray();
+    renderTop4Projects();
+    renderAllProjectsSection();
+    renderTodayView();
+  }
+
+  // ===== 事件繫結 =====
+  function bindEvents() {
+    // 底部導覽
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    // 計時器按鈕
+    document.getElementById("btnCompleteTimer").addEventListener("click", handleCompleteClick);
+    document.getElementById("btnPauseTimer").addEventListener("click", handlePauseClick);
+    document.getElementById("btnTempInterrupt").addEventListener("click", handleStartTempInterrupt);
+
+    // 展開全部專案
+    document.getElementById("btnToggleAllProjects").addEventListener("click", () => {
+      const sec = document.getElementById("allProjectsSection");
+      const btn = document.getElementById("btnToggleAllProjects");
+      const opening = sec.classList.contains("hidden");
+      sec.classList.toggle("hidden", !opening);
+      btn.setAttribute("aria-expanded", String(opening));
+      btn.textContent = opening ? "↑ 收合全部專案清單" : "↓ 向下滑動看更多 / 搜尋全部";
+      if (opening) sec.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+
+    // 專案搜尋與分類頁籤
+    document.getElementById("projectSearchInput").addEventListener("input", (e) => {
+      state.searchText = e.target.value;
+      renderAllProjectsSection();
+    });
+    document.getElementById("projectCatTabs").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-cat]");
+      if (!btn) return;
+      state.selectedCat = btn.dataset.cat;
+      renderAllProjectsSection();
+    });
+
+    // 點擊任一專案（Top 4 或全部清單）➔ 開啟 2 步抽屜
+    const onProjectClick = (e) => {
+      const btn = e.target.closest("[data-project-code]");
+      if (!btn) return;
+      openWorkItemSheet(btn.dataset.projectCode);
+    };
+    document.getElementById("top4ProjectsGrid").addEventListener("click", onProjectClick);
+    document.getElementById("allProjectsList").addEventListener("click", onProjectClick);
+
+    // WIP 膠囊點擊恢復
+    document.getElementById("wipTray").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-wip-idx]");
+      if (!btn) return;
+      resumeWipAtIndex(Number(btn.dataset.wipIdx));
+    });
+
+    // Bottom Sheet 工作項目選擇 & 微面板
+    const onWorkItemClick = (e) => {
+      const btn = e.target.closest("[data-work-item]");
+      if (!btn) return;
+      handleSelectWorkItem(btn.dataset.workItem);
+    };
+    document.getElementById("sheetTop4Items").addEventListener("click", onWorkItemClick);
+    document.getElementById("sheetAll27Items").addEventListener("click", onWorkItemClick);
+    document.getElementById("closeWorkItemSheetBtn").addEventListener("click", () => {
+      if (!document.getElementById("sheetStepMicro").classList.contains("hidden")) {
+        saveMicroDetailsToActive();
+      }
+      closeWorkItemSheet();
+    });
+    document.getElementById("btnSaveMicroAndClose").addEventListener("click", () => {
+      saveMicroDetailsToActive();
+      closeWorkItemSheet();
+      showToast("已更新任務備註");
+    });
+    document.getElementById("microRecentDescChips").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-desc-chip]");
+      if (btn) document.getElementById("microDescInput").value = btn.dataset.descChip;
+    });
+    document.getElementById("microManualQuickChips").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-manual-preset]");
+      if (btn) document.getElementById("microManualNameInput").value = btn.dataset.manualPreset;
+    });
+
+    // WIP 強制收斂 Modal
+    document.getElementById("closeWipModalBtn").addEventListener("click", () => {
+      state.pendingNewTaskAfterConverge = null;
+      document.getElementById("wipFullModal").classList.add("hidden");
+    });
+    document.getElementById("wipConvergeList").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-converge-idx]");
+      if (!btn) return;
+      handleWipConvergeAction(Number(btn.dataset.convergeIdx), btn.dataset.convergeAction);
+    });
+
+    // 臨時插單歸屬補選 Modal
+    document.getElementById("closeIntModalBtn").addEventListener("click", () => {
+      document.getElementById("interruptSettleModal").classList.add("hidden");
+    });
+    document.getElementById("intProjectSelect").addEventListener("change", (e) => {
+      syncManualNameVisibility(e.target.value, "intManualNameWrap");
+    });
+    document.getElementById("btnConfirmInterruptSettle").addEventListener("click", handleConfirmInterruptSettle);
+
+    // 補登表單
+    document.getElementById("bfProjectSelect").addEventListener("change", (e) => {
+      syncManualNameVisibility(e.target.value, "bfManualNameWrap");
+      renderBackfillRecentChips(e.target.value);
+    });
+    document.getElementById("bfRecentChips").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-bf-desc]");
+      if (btn) document.getElementById("bfDescInput").value = btn.dataset.bfDesc;
+    });
+    document.getElementById("bfDurationPills").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-mins]");
+      if (!btn) return;
+      const mins = Number(btn.dataset.mins);
+      document.querySelectorAll("#bfDurationPills .pill-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      const sMin = hmToMins(document.getElementById("bfStartTime").value);
+      if (sMin >= 0) {
+        const endTotal = Math.min(23 * 60 + 59, sMin + mins);
+        const eh = String(Math.floor(endTotal / 60)).padStart(2, "0");
+        const em = String(endTotal % 60).padStart(2, "0");
+        document.getElementById("bfEndTime").value = `${eh}:${em}`;
+        checkBackfillOverlap();
+      }
+    });
+    ["bfDate", "bfStartTime", "bfEndTime"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", checkBackfillOverlap);
+    });
+    document.getElementById("backfillForm").addEventListener("submit", handleBackfillSubmit);
+
+    // 同步與設定 Modal
+    document.getElementById("syncBadgeBtn").addEventListener("click", () => {
+      flushSyncQueue();
+      fetchBootstrapSilent();
+    });
+    document.getElementById("btnFlushQueue").addEventListener("click", () => {
+      flushSyncQueue();
+      fetchBootstrapSilent();
+    });
+    document.getElementById("openSettingsBtn").addEventListener("click", () => {
+      document.getElementById("gasUrlInput").value = state.settings.gasUrl || "";
+      document.getElementById("staffNameInput").value = state.settings.staffName || "愷蓁";
+      document.getElementById("mockModeToggle").checked = Boolean(state.settings.mockMode);
+      document.getElementById("settingsModal").classList.remove("hidden");
+    });
+    document.getElementById("closeSettingsBtn").addEventListener("click", () => {
+      document.getElementById("settingsModal").classList.add("hidden");
+    });
+    document.getElementById("btnSaveSettings").addEventListener("click", () => {
+      const gasUrl = document.getElementById("gasUrlInput").value.trim();
+      const staffName = document.getElementById("staffNameInput").value.trim() || "愷蓁";
+      const mockMode = document.getElementById("mockModeToggle").checked || !gasUrl;
+      state.settings = { gasUrl, staffName, mockMode };
+      saveJson(STORAGE_KEYS.SETTINGS, state.settings);
+      document.getElementById("settingsModal").classList.add("hidden");
+      updateTopbarStatus();
+      showToast(mockMode ? "已切換為 Mock 測試模式" : "已儲存 GAS 連線設定，開始同步...");
+      fetchBootstrapSilent();
+      flushSyncQueue();
+    });
+
+    // 網路恢復自動補送離線佇列
+    window.addEventListener("online", () => {
+      updateTopbarStatus();
+      flushSyncQueue();
+    });
+    window.addEventListener("offline", updateTopbarStatus);
+  }
+
+  // ===== 啟動入口 =====
+  function boot() {
+    ensureInitialCache();
+    bindEvents();
+    renderAll();
+
+    // 每秒刷新計時器顯示
+    setInterval(() => {
+      if (state.activeTimer) {
+        document.getElementById("timerClock").textContent = formatDurationClock(getActiveElapsedSec(state.activeTimer));
+      }
+    }, 1000);
+
+    // 註冊 Service Worker（離線快取靜態資源）
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+
+    // 背景靜默同步
+    fetchBootstrapSilent();
+    flushSyncQueue();
+  }
+
+  boot();
+})();

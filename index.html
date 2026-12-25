@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#111827" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PM工時" />
+  <title>PM 多專案工時控制台</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 頂部精簡狀態列 -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand-dot" id="onlineDot" aria-hidden="true"></span>
+        <h1 class="brand-title">PM 工時控制台</h1>
+        <span class="mode-badge" id="modeBadge">Mock 模式</span>
+      </div>
+      <div class="topbar-right">
+        <button class="icon-pill" id="syncBadgeBtn" type="button" title="同步狀態">
+          <span id="syncBadgeText">已同步</span>
+        </button>
+        <button class="icon-btn" id="openSettingsBtn" type="button" aria-label="連線設定">⚙️</button>
+      </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="main-area">
+      <!-- 分頁 1：計時控制台 -->
+      <section class="tab-view active" id="viewTimer" aria-label="計時控制台">
+        <div class="console-grid">
+          <!-- 左欄（iPad 橫向）/ 頂部（手機直向）：計時卡 ＋ WIP 暫停掛起列 -->
+          <div class="console-left">
+            <div class="timer-card" id="activeTimerCard">
+              <div class="timer-top-row">
+                <span class="timer-status-pill" id="timerStatusPill">待命中</span>
+                <span class="timer-started-at" id="timerStartedAt">選擇右側專案 2 步開跑</span>
+              </div>
+              <div class="timer-project-row" id="timerProjectRow">尚未開始計時</div>
+              <div class="timer-item-row" id="timerItemRow">點選常用專案卡片或「臨時插單」立即啟動</div>
+              <div class="timer-clock" id="timerClock">00:00:00</div>
+              <div class="timer-actions">
+                <button class="btn-timer btn-complete" id="btnCompleteTimer" type="button" disabled>
+                  ✓ 完成結算
+                </button>
+                <button class="btn-timer btn-pause" id="btnPauseTimer" type="button" disabled>
+                  ⏸ 暫停掛起
+                </button>
+              </div>
+            </div>
+
+            <!-- WIP 暫停掛起列（上限 3 項） -->
+            <div class="wip-panel">
+              <div class="panel-header">
+                <span class="panel-title">暫停掛起（WIP 上限 3）</span>
+                <span class="wip-counter" id="wipCounter">0 / 3</span>
+              </div>
+              <div class="wip-tray" id="wipTray">
+                <div class="wip-empty">目前沒有掛起任務</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 右欄（iPad 橫向）/ 下半部（手機直向）：2×2 常用專案 ＋ 展開全部 ＋ 臨時插單 -->
+          <div class="console-right">
+            <div class="panel-header">
+              <span class="panel-title">高頻常用專案</span>
+              <span class="panel-hint">依近 30 天頻率自動置頂</span>
+            </div>
+            <div class="top4-grid" id="top4ProjectsGrid"></div>
+
+            <div class="quick-bar">
+              <button class="btn-interrupt" id="btnTempInterrupt" type="button">
+                ⚡ 臨時插單
+              </button>
+              <button class="btn-expand-all" id="btnToggleAllProjects" type="button" aria-expanded="false">
+                ↓ 向下滑動看更多 / 搜尋全部
+              </button>
+            </div>
+
+            <!-- 可展開全部啟用專案與搜尋 -->
+            <div class="all-projects-drawer hidden" id="allProjectsSection">
+              <div class="search-row">
+                <input
+                  type="search"
+                  id="projectSearchInput"
+                  class="text-input"
+                  placeholder="搜尋專案代號（如 007）或客戶名稱..."
+                  autocomplete="off"
+                />
+              </div>
+              <div class="cat-tabs" id="projectCatTabs" role="tablist"></div>
+              <div class="all-projects-list" id="allProjectsList"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 分頁 2：補登工時 -->
+      <section class="tab-view" id="viewBackfill" aria-label="補登工時">
+        <div class="card-panel backfill-panel">
+          <div class="panel-header">
+            <span class="panel-title">事後補登工時</span>
+            <span class="panel-hint">自動檢查當日時間軸重疊</span>
+          </div>
+
+          <form id="backfillForm" class="form-stack">
+            <div class="form-row-2">
+              <label class="field">
+                <span>工作日期</span>
+                <input type="date" id="bfDate" class="text-input" required />
+              </label>
+              <label class="field">
+                <span>起迄模式</span>
+                <select id="bfModeSelect" class="text-input">
+                  <option value="range">指定起迄時間</option>
+                  <option value="duration">開始時間 ＋ 時長膠囊</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="form-row-2">
+              <label class="field">
+                <span>開始時間</span>
+                <input type="time" id="bfStartTime" class="text-input" required />
+              </label>
+              <label class="field" id="bfEndWrap">
+                <span>結束時間</span>
+                <input type="time" id="bfEndTime" class="text-input" required />
+              </label>
+            </div>
+
+            <div class="duration-pills" id="bfDurationPills">
+              <button type="button" class="pill-btn" data-mins="5">5m</button>
+              <button type="button" class="pill-btn" data-mins="10">10m</button>
+              <button type="button" class="pill-btn" data-mins="15">15m</button>
+              <button type="button" class="pill-btn" data-mins="30">30m</button>
+              <button type="button" class="pill-btn" data-mins="60">60m</button>
+            </div>
+
+            <div class="overlap-warning hidden" id="bfOverlapWarn"></div>
+
+            <label class="field">
+              <span>專案（代號 ＋ 名稱）</span>
+              <select id="bfProjectSelect" class="text-input" required></select>
+            </label>
+
+            <label class="field hidden" id="bfManualNameWrap">
+              <span>手動客戶／專案名稱（必填）</span>
+              <input type="text" id="bfManualName" class="text-input" placeholder="例如：全公司例行 / 專案籌備" />
+            </label>
+
+            <label class="field">
+              <span>工作項目（27 項標準字典）</span>
+              <select id="bfWorkItemSelect" class="text-input" required></select>
+            </label>
+
+            <label class="field">
+              <span>工作說明（選填，留空將自動帶入工作項目名稱）</span>
+              <input type="text" id="bfDescInput" class="text-input" placeholder="輸入簡短說明或點擊下方歷史紀錄" />
+            </label>
+            <div class="chip-row" id="bfRecentChips"></div>
+
+            <label class="toggle-row">
+              <input type="checkbox" id="bfInterruptCheck" />
+              <span>標記為突發插單（Is_Interruption）</span>
+            </label>
+
+            <button type="submit" class="btn-primary-lg">✓ 確認補登並送出同步</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- 分頁 3：今日紀錄與同步狀態 -->
+      <section class="tab-view" id="viewToday" aria-label="今日紀錄">
+        <div class="today-summary-bar">
+          <div class="summary-stat">
+            <span class="stat-label">今日筆數</span>
+            <strong class="stat-val" id="todayCountVal">0</strong>
+          </div>
+          <div class="summary-stat">
+            <span class="stat-label">累計工時</span>
+            <strong class="stat-val" id="todayHoursVal">0.00 hr</strong>
+          </div>
+          <div class="summary-stat">
+            <span class="stat-label">待補送佇列</span>
+            <strong class="stat-val" id="pendingQueueVal">0</strong>
+          </div>
+          <button class="btn-sync-now" id="btnFlushQueue" type="button">🔄 立即同步</button>
+        </div>
+
+        <div class="today-list" id="todayLogsList"></div>
+      </section>
+    </main>
+
+    <!-- 底部導覽列（3 分頁） -->
+    <nav class="bottom-nav" aria-label="主導覽">
+      <button class="nav-btn active" data-tab="timer" type="button">
+        <span class="nav-icon">⏱️</span>
+        <span class="nav-label">計時</span>
+      </button>
+      <button class="nav-btn" data-tab="backfill" type="button">
+        <span class="nav-icon">📝</span>
+        <span class="nav-label">補登</span>
+      </button>
+      <button class="nav-btn" data-tab="today" type="button">
+        <span class="nav-icon">📋</span>
+        <span class="nav-label">今日</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- 2 步底部抽屜：選擇工作項目 ➔ 非阻塞選填微面板 -->
+  <div class="sheet-backdrop hidden" id="workItemSheetBackdrop">
+    <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div>
+          <div class="sheet-subtitle" id="sheetSubtitle">專案</div>
+          <h2 class="sheet-title" id="sheetTitle">選擇工作項目</h2>
+        </div>
+        <button class="icon-btn" id="closeWorkItemSheetBtn" type="button" aria-label="關閉">✕</button>
+      </div>
+
+      <!-- 步驟 2A：選擇工作項目（頂部 4 大按鈕 ＋ 下方完整 27 項色系分群） -->
+      <div class="sheet-body" id="sheetStepSelect">
+        <div class="sheet-section-label">此專案最常用（點擊立即開跑）</div>
+        <div class="top4-items-grid" id="sheetTop4Items"></div>
+
+        <div class="sheet-section-label">完整 27 項工作項目（淺藍／淺橘／亮黃分群）</div>
+        <div class="all-items-grid" id="sheetAll27Items"></div>
+      </div>
+
+      <!-- 步驟 2B：計時已開跑！非阻塞選填微面板 -->
+      <div class="sheet-body hidden" id="sheetStepMicro">
+        <div class="running-banner">
+          <span class="pulse-dot"></span>
+          <span>計時已開始！以下為選填補充，可直接關閉</span>
+        </div>
+
+        <div class="field hidden" id="microManualNameWrap">
+          <span>此專案須指定名稱（ALL / 公司 / 尚無）</span>
+          <div class="chip-row" id="microManualQuickChips"></div>
+          <input type="text" id="microManualNameInput" class="text-input" placeholder="手動輸入對象或專案名稱..." />
+        </div>
+
+        <div class="field">
+          <span>最近 5 筆歷史工作說明（點選快填）</span>
+          <div class="chip-row" id="microRecentDescChips"></div>
+          <input type="text" id="microDescInput" class="text-input" placeholder="選填工作說明（未填自動帶入項目名）" />
+        </div>
+
+        <label class="toggle-row">
+          <input type="checkbox" id="microInterruptToggle" />
+          <span>⚡ 標記為突發插單</span>
+        </label>
+
+        <button class="btn-primary-lg" id="btnSaveMicroAndClose" type="button">完成補充並回到控制台</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WIP 滿 3 項強制收斂 Modal -->
+  <div class="modal-backdrop hidden" id="wipFullModal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="wipModalTitle">
+      <div class="modal-header">
+        <h2 id="wipModalTitle">⚠️ 暫停掛起區已達上限（3 項）</h2>
+        <button class="icon-btn" id="closeWipModalBtn" type="button" aria-label="取消">✕</button>
+      </div>
+      <p class="modal-desc">
+        為避免多工碎片化，開啟第 4 項任務前，請先將以下任一掛起項目「結算完成」或「延後至明日待辦」：
+      </p>
+      <div class="wip-converge-list" id="wipConvergeList"></div>
+    </div>
+  </div>
+
+  <!-- 臨時插單強制歸屬補選 Modal -->
+  <div class="modal-backdrop hidden" id="interruptSettleModal">
+    <div class="modal-card modal-tall" role="dialog" aria-modal="true" aria-labelledby="intModalTitle">
+      <div class="modal-header">
+        <h2 id="intModalTitle">⚡ 臨時插單歸屬補選</h2>
+        <button class="icon-btn" id="closeIntModalBtn" type="button" aria-label="取消">✕</button>
+      </div>
+      <p class="modal-desc" id="intModalMeta">本次插單累計 -- 分鐘，請補選歸屬專案與工作項目後結算寫入：</p>
+      <div class="form-stack">
+        <label class="field">
+          <span>歸屬專案（代號 ＋ 名稱）</span>
+          <select id="intProjectSelect" class="text-input"></select>
+        </label>
+        <label class="field hidden" id="intManualNameWrap">
+          <span>手動客戶／專案名稱</span>
+          <input type="text" id="intManualNameInput" class="text-input" placeholder="請輸入實際對象名稱" />
+        </label>
+        <label class="field">
+          <span>工作項目（27 項）</span>
+          <select id="intWorkItemSelect" class="text-input"></select>
+        </label>
+        <label class="field">
+          <span>插單工作說明（選填）</span>
+          <input type="text" id="intDescInput" class="text-input" placeholder="留空將自動帶入工作項目名稱" />
+        </label>
+        <button class="btn-primary-lg" id="btnConfirmInterruptSettle" type="button">✓ 確認歸屬並結算寫入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 連線與測試模式設定 Modal -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+      <div class="modal-header">
+        <h2 id="settingsModalTitle">⚙️ 後端連線與測試模式</h2>
+        <button class="icon-btn" id="closeSettingsBtn" type="button" aria-label="關閉">✕</button>
+      </div>
+      <div class="form-stack">
+        <label class="field">
+          <span>Google Apps Script Web App URL</span>
+          <input type="url" id="gasUrlInput" class="text-input" placeholder="https://script.google.com/macros/s/.../exec" />
+        </label>
+        <label class="field">
+          <span>預設填報人員（Staff_Name）</span>
+          <input type="text" id="staffNameInput" class="text-input" value="愷蓁" />
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="mockModeToggle" />
+          <span>啟用本地 Mock 測試模式（免 GAS URL 即可驗證全流程）</span>
+        </label>
+        <button class="btn-primary-lg" id="btnSaveSettings" type="button">儲存設定並同步</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
