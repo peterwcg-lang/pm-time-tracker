@@ -1083,7 +1083,39 @@
     document.getElementById("editDescInput").value = log.workDescription || "";
     document.getElementById("editExtraNoteInput").value = log.extraNote || "";
     document.getElementById("editInterruptCheck").checked = Boolean(log.isInterruption);
+    document.getElementById("deleteConfirmBox").classList.add("hidden");
+    document.getElementById("btnAskDeleteLog").classList.remove("hidden");
     document.getElementById("editLogModal").classList.remove("hidden");
+  }
+
+  function handleDeleteLogConfirmed() {
+    const logId = document.getElementById("editLogId").value;
+    if (!logId) return;
+
+    // 樂觀移除本地今日列表
+    state.todayLogs = state.todayLogs.filter((l) => l.logId !== logId);
+
+    // 若該筆尚未同步到雲端（佇列內有 append_log），直接清掉即可；否則排入 delete_log
+    const hadUnsyncedAppend = state.syncQueue.some(
+      (q) => q.logId === logId && (!q._action || q._action === "append_log")
+    );
+    state.syncQueue = state.syncQueue.filter((q) => q.logId !== logId);
+    if (!hadUnsyncedAppend) {
+      state.syncQueue.push({ logId, _action: "delete_log" });
+    }
+    saveJson(STORAGE_KEYS.QUEUE, state.syncQueue);
+    if (state.cache) {
+      state.cache.todayLogs = state.todayLogs;
+      saveJson(STORAGE_KEYS.CACHE, state.cache);
+    }
+
+    document.getElementById("deleteConfirmBox").classList.add("hidden");
+    document.getElementById("btnAskDeleteLog").classList.remove("hidden");
+    document.getElementById("editLogModal").classList.add("hidden");
+    renderTodayView();
+    updateTopbarStatus();
+    showToast("🗑 已刪除紀錄，正在同步至試算表");
+    setTimeout(() => flushSyncQueue(), 120);
   }
 
   function handleEditLogSubmit(e) {
@@ -1230,6 +1262,15 @@
       document.getElementById("editLogModal").classList.add("hidden");
     });
     document.getElementById("editLogForm").addEventListener("submit", handleEditLogSubmit);
+    document.getElementById("btnAskDeleteLog").addEventListener("click", () => {
+      document.getElementById("btnAskDeleteLog").classList.add("hidden");
+      document.getElementById("deleteConfirmBox").classList.remove("hidden");
+    });
+    document.getElementById("btnCancelDeleteLog").addEventListener("click", () => {
+      document.getElementById("deleteConfirmBox").classList.add("hidden");
+      document.getElementById("btnAskDeleteLog").classList.remove("hidden");
+    });
+    document.getElementById("btnConfirmDeleteLog").addEventListener("click", handleDeleteLogConfirmed);
 
     // WIP 膠囊點擊恢復
     document.getElementById("wipTray").addEventListener("click", (e) => {

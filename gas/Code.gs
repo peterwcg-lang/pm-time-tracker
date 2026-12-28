@@ -87,6 +87,9 @@ function doPost(e) {
     if (action === "update_log") {
       return jsonOut_(handleUpdateLog_(body.payload || {}));
     }
+    if (action === "delete_log") {
+      return jsonOut_(handleDeleteLog_(body.payload || {}));
+    }
     return jsonOut_({ ok: false, error: "不支援的 POST action：" + action });
   } catch (err) {
     return jsonOut_({ ok: false, error: String(err && err.message ? err.message : err) });
@@ -432,6 +435,42 @@ function handleUpdateLog_(payload) {
       rowNum: targetRow,
       serverTime: formatServerTime_(new Date())
     };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * POST action="delete_log"
+ * 依 Log_ID 刪除既有紀錄（供編輯視窗雙層確認後執行）
+ */
+function handleDeleteLog_(payload) {
+  const logId = String(payload.logId || "").trim();
+  if (!logId) {
+    return { ok: false, error: "缺少必填欄位 logId" };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = getDbSpreadsheet_();
+    const sheet = ss.getSheetByName(SHEET_RAW_LOGS);
+    if (!sheet) {
+      return { ok: false, error: "找不到工作表：" + SHEET_RAW_LOGS };
+    }
+
+    const lastRow = sheet.getLastRow();
+    if (lastRow > 1) {
+      const existingIds = sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
+      for (let i = existingIds.length - 1; i >= 0; i--) {
+        if (String(existingIds[i][0] || "").trim() === logId) {
+          const targetRow = i + 2;
+          sheet.deleteRow(targetRow);
+          return { ok: true, deleted: true, logId: logId, rowNum: targetRow };
+        }
+      }
+    }
+    return { ok: true, deleted: false, notFound: true, logId: logId };
   } finally {
     lock.releaseLock();
   }

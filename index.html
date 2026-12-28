@@ -354,6 +354,16 @@
           <span>標記為突發插單（Is_Interruption）</span>
         </label>
         <button class="btn-primary-lg" type="submit">✓ 儲存變更並同步</button>
+        <div class="delete-section">
+          <button class="btn-danger-outline" id="btnAskDeleteLog" type="button">🗑 刪除此筆紀錄</button>
+          <div class="delete-confirm-box hidden" id="deleteConfirmBox">
+            <p class="delete-confirm-text">⚠️ 確定要刪除這筆工時紀錄嗎？確認後將同步自試算表移除，無法復原。</p>
+            <div class="delete-confirm-actions">
+              <button class="btn-secondary-sm" id="btnCancelDeleteLog" type="button">取消</button>
+              <button class="btn-danger-solid" id="btnConfirmDeleteLog" type="button">確定刪除</button>
+            </div>
+          </div>
+        </div>
       </form>
     </div>
   </div>
