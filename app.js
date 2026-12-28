@@ -6,12 +6,71 @@
     ACTIVE: "active_timer",
     WIP: "wip_paused_list",
     QUEUE: "sync_queue",
-    SETTINGS: "pm_tracker_settings_v1"
+    SETTINGS: "pm_tracker_settings_v1",
+    CUSTOM_MANUAL_NAMES: "custom_manual_names_v1"
   };
 
   const MAX_WIP = 3;
   const PROJECT_CATEGORIES = ["全部", "代位", "道援", "汽週", "代位專席", "行政", "非工時"];
   const MANUAL_NAME_PRESETS = ["代位", "道援", "機接", "全公司例行", "內部跨部門", "主管交辦", "新專案評估"];
+
+  function isManualNameRequired(proj) {
+    return !!(proj && (proj.requireManualName || String(proj.clientCode || "").trim().toUpperCase() === "ALL"));
+  }
+
+  function getManualNameOptions() {
+    const localCustom = loadJson(STORAGE_KEYS.CUSTOM_MANUAL_NAMES, []);
+    const cloudHist = (state.cache && Array.isArray(state.cache.manualNameHistory)) ? state.cache.manualNameHistory : [];
+    const seen = new Set();
+    const out = [];
+    for (const raw of [...(Array.isArray(localCustom) ? localCustom : []), ...cloudHist, ...MANUAL_NAME_PRESETS]) {
+      const s = String(raw || "").trim();
+      if (!s || seen.has(s)) continue;
+      seen.add(s);
+      out.push(s);
+    }
+    return out;
+  }
+
+  function saveCustomManualName(name) {
+    const s = String(name || "").trim();
+    if (!s) return;
+    const prev = loadJson(STORAGE_KEYS.CUSTOM_MANUAL_NAMES, []);
+    const arr = Array.isArray(prev) ? prev : [];
+    const next = [s, ...arr.filter((x) => String(x || "").trim() !== s)].slice(0, 40);
+    saveJson(STORAGE_KEYS.CUSTOM_MANUAL_NAMES, next);
+    if (state.cache) {
+      const hist = Array.isArray(state.cache.manualNameHistory) ? state.cache.manualNameHistory : [];
+      state.cache.manualNameHistory = [s, ...hist.filter((x) => x !== s)].slice(0, 40);
+      saveJson(STORAGE_KEYS.CACHE, state.cache);
+    }
+    renderAllManualQuickChips();
+  }
+
+  function renderManualChipsTo(containerId, targetInputId) {
+    const box = document.getElementById(containerId);
+    if (!box) return;
+    const opts = getManualNameOptions();
+    box.innerHTML = opts
+      .map(
+        (preset) =>
+          `<button type="button" class="chip-btn" data-manual-target="${escapeHtml(targetInputId)}" data-manual-preset="${escapeHtml(preset)}">${escapeHtml(preset)}</button>`
+      )
+      .join("");
+  }
+
+  function renderAllManualQuickChips() {
+    const dl = document.getElementById("manualNameDatalist");
+    if (dl) {
+      dl.innerHTML = getManualNameOptions()
+        .map((opt) => `<option value="${escapeHtml(opt)}"></option>`)
+        .join("");
+    }
+    renderManualChipsTo("microManualQuickChips", "microManualNameInput");
+    renderManualChipsTo("bfManualQuickChips", "bfManualName");
+    renderManualChipsTo("intManualQuickChips", "intManualNameInput");
+    renderManualChipsTo("editManualQuickChips", "editManualNameInput");
+  }
 
   function getProjectKey(p) {
     if (!p) return "";
@@ -781,11 +840,9 @@
     const manualWrap = document.getElementById("microManualNameWrap");
     const manualInput = document.getElementById("microManualNameInput");
     manualInput.value = "";
-    if (proj.requireManualName) {
+    if (isManualNameRequired(proj)) {
       manualWrap.classList.remove("hidden");
-      document.getElementById("microManualQuickChips").innerHTML = MANUAL_NAME_PRESETS.map(
-        (preset) => `<button type="button" class="chip-btn" data-manual-preset="${escapeHtml(preset)}">${escapeHtml(preset)}</button>`
-      ).join("");
+      renderAllManualQuickChips();
     } else {
       manualWrap.classList.add("hidden");
     }
@@ -803,6 +860,7 @@
     const desc = document.getElementById("microDescInput").value.trim();
     const manual = document.getElementById("microManualNameInput").value.trim();
     const isInt = document.getElementById("microInterruptToggle").checked;
+    if (manual) saveCustomManualName(manual);
     state.activeTimer.workDescription = desc;
     state.activeTimer.clientNameManual = manual;
     state.activeTimer.isInterruption = isInt;
@@ -890,10 +948,11 @@
     if (!proj || !item) return;
 
     const manual = document.getElementById("intManualNameInput").value.trim();
-    if (proj.requireManualName && !manual) {
+    if (isManualNameRequired(proj) && !manual) {
       showToast("此專案須填寫手動客戶／專案名稱");
       return;
     }
+    if (manual) saveCustomManualName(manual);
 
     const updatedTask = {
       ...state.activeTimer,
@@ -936,8 +995,9 @@
   function syncManualNameVisibility(projectKey, wrapId) {
     const proj = findProjectByKey(projectKey);
     const wrap = document.getElementById(wrapId);
-    if (proj && proj.requireManualName) {
+    if (isManualNameRequired(proj)) {
       wrap.classList.remove("hidden");
+      renderAllManualQuickChips();
     } else {
       wrap.classList.add("hidden");
     }
@@ -1011,10 +1071,11 @@
     if (!proj || !item) return;
 
     const manual = document.getElementById("bfManualName").value.trim();
-    if (proj.requireManualName && !manual) {
+    if (isManualNameRequired(proj) && !manual) {
       showToast("此專案須填寫手動客戶／專案名稱");
       return;
     }
+    if (manual) saveCustomManualName(manual);
 
     const desc = document.getElementById("bfDescInput").value.trim() || item.standardName;
     const payload = {
@@ -1113,6 +1174,7 @@
 
     document.getElementById("editLogId").value = log.logId;
     document.getElementById("editManualNameInput").value = log.clientNameManual || "";
+    renderAllManualQuickChips();
     document.getElementById("editStartTime").value = log.startTime || "09:00";
     document.getElementById("editEndTime").value = log.endTime || "09:30";
     document.getElementById("editDescInput").value = log.workDescription || "";
@@ -1184,7 +1246,11 @@
       workType: proj ? proj.defaultWorkType || "外部專案" : orig.workType,
       clientCategory: proj ? proj.clientCategory || "" : orig.clientCategory,
       clientCode: proj ? String(proj.clientCode || "") : orig.clientCode,
-      clientNameManual: document.getElementById("editManualNameInput").value.trim(),
+      clientNameManual: (() => {
+        const mv = document.getElementById("editManualNameInput").value.trim();
+        if (mv) saveCustomManualName(mv);
+        return mv;
+      })(),
       workItemName: item ? item.standardName : stdName,
       workDescription,
       isInterruption: document.getElementById("editInterruptCheck").checked,
@@ -1337,9 +1403,15 @@
       const btn = e.target.closest("[data-desc-chip]");
       if (btn) document.getElementById("microDescInput").value = btn.dataset.descChip;
     });
-    document.getElementById("microManualQuickChips").addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-manual-preset]");
-      if (btn) document.getElementById("microManualNameInput").value = btn.dataset.manualPreset;
+    ["microManualQuickChips", "bfManualQuickChips", "intManualQuickChips", "editManualQuickChips"].forEach((boxId) => {
+      const box = document.getElementById(boxId);
+      if (!box) return;
+      box.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-manual-preset]");
+        if (!btn) return;
+        const inp = document.getElementById(btn.dataset.manualTarget);
+        if (inp) inp.value = btn.dataset.manualPreset;
+      });
     });
 
     // WIP 強制收斂 Modal

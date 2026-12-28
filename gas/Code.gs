@@ -189,12 +189,17 @@ function handleBootstrap_(targetDate) {
       }
     }
 
-    // 由最新往回擷取每個「專案類別||專案代號」最近 5 筆不重複 Work_Description
+    // 由最新往回擷取每個「專案類別||專案代號」最近 5 筆不重複 Work_Description，以及歷史手動名稱選項（manualNameHistory）
+    const manualNameHistory = [];
     for (let i = logVals.length - 1; i >= 0; i--) {
       const r = logVals[i];
       const cat = String(r[8] || "").trim();
       const code = String(r[9] || "").trim();
       const statKey = cat + "||" + code;
+      const manualNm = String(r[10] || "").trim();
+      if (manualNm && manualNameHistory.length < 40 && manualNameHistory.indexOf(manualNm) === -1) {
+        manualNameHistory.push(manualNm);
+      }
       const desc = String(r[12] || "").trim();
       const itemName = String(r[11] || "").trim();
       if (!code || !desc || desc === itemName) continue;
@@ -274,7 +279,8 @@ function handleBootstrap_(targetDate) {
     projects: projects,
     workItems: workItems,
     todayLogs: todayLogs,
-    recentDescriptionsByCode: recentDescMap
+    recentDescriptionsByCode: recentDescMap,
+    manualNameHistory: typeof manualNameHistory !== "undefined" ? manualNameHistory : []
   };
 }
 
