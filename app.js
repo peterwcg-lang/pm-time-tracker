@@ -681,6 +681,22 @@
     }
   }
 
+  function isSpecialCode(projOrCode) {
+    const raw = typeof projOrCode === "object" && projOrCode !== null ? projOrCode.clientCode : projOrCode;
+    const code = String(raw || "").trim().toUpperCase();
+    return code === "ALL" || code === "公司";
+  }
+
+  function formatProjectDisplay(proj, clientNameManual) {
+    if (!proj) return "";
+    const manual = String(clientNameManual || "").trim();
+    if (isSpecialCode(proj) && manual) {
+      return `${proj.clientCode} · ${manual}`;
+    }
+    const manualTag = manual ? `（${manual}）` : "";
+    return `${proj.clientCode} ${proj.clientName}${manualTag}`;
+  }
+
   function renderTimerCard() {
     const card = document.getElementById("activeTimerCard");
     const pill = document.getElementById("timerStatusPill");
@@ -712,8 +728,7 @@
       projRow.textContent = "⚡ 臨時插單（結算時補選歸屬）";
       itemRow.textContent = "完成後將彈出專案代號與 27 項工作項目補選";
     } else {
-      const manualTag = t.clientNameManual ? `（${t.clientNameManual}）` : "";
-      projRow.textContent = `${t.project.clientCode} ${t.project.clientName}${manualTag}`;
+      projRow.textContent = formatProjectDisplay(t.project, t.clientNameManual);
       const descPart = t.workDescription ? ` ｜ ${t.workDescription}` : "";
       itemRow.textContent = `${t.workItem.shortLabel}${descPart}`;
     }
@@ -738,7 +753,7 @@
         const mins = Math.max(1, Math.round((item.accumulatedSec || 0) / 60));
         const title = item.isTempInterrupt
           ? "⚡ 臨時插單"
-          : `${item.project.clientCode} ${item.project.clientName}`;
+          : formatProjectDisplay(item.project, item.clientNameManual);
         const sub = item.isTempInterrupt ? "待補選歸屬" : item.workItem.shortLabel;
         return `
           <button class="wip-pill" type="button" data-wip-idx="${idx}">
@@ -751,7 +766,9 @@
 
   function renderTop4Projects() {
     const grid = document.getElementById("top4ProjectsGrid");
-    const top4 = getProjects().slice(0, 4);
+    const top4 = getProjects()
+      .filter((p) => !isSpecialCode(p))
+      .slice(0, 4);
     grid.innerHTML = top4
       .map(
         (p) => `
@@ -778,6 +795,7 @@
 
     const kw = state.searchText.trim().toLowerCase();
     const filtered = getProjects().filter((p) => {
+      if (isSpecialCode(p)) return false;
       if (state.selectedCat !== "全部" && p.clientCategory !== state.selectedCat) return false;
       if (!kw) return true;
       return (
@@ -1185,7 +1203,11 @@
                 ${intTag}
                 ${deferTag}
               </div>
-              <div class="log-title">${escapeHtml(l.clientCategory ? `[${l.clientCategory}] ` : "")}${escapeHtml(l.workItemName)}${l.clientNameManual ? ` · ${escapeHtml(l.clientNameManual)}` : ""}</div>
+              <div class="log-title">${
+                isSpecialCode(l.clientCode)
+                  ? `${escapeHtml(l.clientCode)}${l.clientNameManual ? ` · ${escapeHtml(l.clientNameManual)}` : (l.clientCategory ? ` · ${escapeHtml(l.clientCategory)}` : "")}｜${escapeHtml(l.workItemName)}`
+                  : `${escapeHtml(l.clientCategory ? `[${l.clientCategory}] ` : "")}${escapeHtml(l.workItemName)}${l.clientNameManual ? ` · ${escapeHtml(l.clientNameManual)}` : ""}`
+              }</div>
               <div class="log-desc">${escapeHtml(l.workDescription)}${l.extraNote ? `｜備註：${escapeHtml(l.extraNote)}` : ""}</div>
             </div>
             <div class="log-side-actions">

@@ -1,4 +1,4 @@
-const CACHE_NAME = "pm-time-tracker-static-v8";
+const CACHE_NAME = "pm-time-tracker-static-v9";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
