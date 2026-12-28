@@ -108,7 +108,8 @@ function handleBootstrap_(targetDate) {
   const logSheet = ss.getSheetByName(SHEET_RAW_LOGS);
   const projectUsage30d = {};
   const workItemUsage30d = {};
-  const projectWorkItemUsage30d = {}; // { clientCode: { workItemName: count } }
+  const workItemLastUsed = {}; // { workItemName: "YYYY-MM-DD HH:mm" }
+  const projectWorkItemUsage30d = {}; // { clientCategory||clientCode: { workItemName: count } }
   const todayLogs = [];
   const recentDescMap = {}; // { clientCode: [desc1..5] }
 
@@ -159,6 +160,17 @@ function handleBootstrap_(targetDate) {
             extraNote: String(r[17] || "").trim(),
             syncStatus: "synced"
           });
+        }
+      }
+
+      // 記錄每個工作項目「最後使用時間」（涵蓋所有歷史紀錄，作為次數同分或無次數時的排序依據）
+      if (workItemName && /^\d{4}-\d{1,2}-\d{1,2}$/.test(workDate)) {
+        const dp = workDate.split("-");
+        const ymdKey = dp[0] + "-" + dp[1].padStart(2, "0") + "-" + dp[2].padStart(2, "0");
+        const tmRaw = String(r[4] || r[3] || "00:00").trim().slice(0, 5);
+        const tsKey = ymdKey + " " + (/^\d{2}:\d{2}$/.test(tmRaw) ? tmRaw : "00:00");
+        if (!workItemLastUsed[workItemName] || tsKey > workItemLastUsed[workItemName]) {
+          workItemLastUsed[workItemName] = tsKey;
         }
       }
 
@@ -240,11 +252,16 @@ function handleBootstrap_(targetDate) {
         shortLabel: String(r[2] || "").trim() || standardName,
         colorGroup: String(r[3] || "").trim() || "淺藍",
         defaultQuickSort: Number(r[4]) || (i + 1),
-        usageCount30d: workItemUsage30d[standardName] || 0
+        usageCount30d: workItemUsage30d[standardName] || 0,
+        lastUsedAt: workItemLastUsed[standardName] || ""
       });
     }
   }
   workItems.sort(function (a, b) {
+    if (b.usageCount30d !== a.usageCount30d) return b.usageCount30d - a.usageCount30d;
+    const ta = String(a.lastUsedAt || "");
+    const tb = String(b.lastUsedAt || "");
+    if (tb !== ta) return tb.localeCompare(ta);
     return a.colOrder - b.colOrder;
   });
 

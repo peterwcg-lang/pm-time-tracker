@@ -209,6 +209,21 @@
     return [...list].sort((a, b) => (a.colOrder || 0) - (b.colOrder || 0));
   }
 
+  function getWorkItemsSorted() {
+    const list = (state.cache && Array.isArray(state.cache.workItems) && state.cache.workItems.length)
+      ? state.cache.workItems
+      : MOCK_WORK_ITEMS;
+    return [...list].sort((a, b) => {
+      const ca = Number(a.usageCount30d || 0);
+      const cb = Number(b.usageCount30d || 0);
+      if (cb !== ca) return cb - ca;
+      const ta = String(a.lastUsedAt || "");
+      const tb = String(b.lastUsedAt || "");
+      if (tb !== ta) return tb.localeCompare(ta);
+      return (a.colOrder || 0) - (b.colOrder || 0);
+    });
+  }
+
   function getCategoryCodeKey(cat, code) {
     return `${String(cat || "").trim()}||${String(code || "").trim()}`;
   }
@@ -367,6 +382,15 @@
         if (payload.workItemName) {
           p.topWorkItems30d = p.topWorkItems30d || {};
           p.topWorkItems30d[payload.workItemName] = (p.topWorkItems30d[payload.workItemName] || 0) + 1;
+        }
+      }
+      if (payload.workItemName && Array.isArray(state.cache.workItems)) {
+        const wi = state.cache.workItems.find((w) => w.standardName === payload.workItemName);
+        if (wi) {
+          wi.usageCount30d = Number(wi.usageCount30d || 0) + 1;
+          const tm = String(payload.endTime || payload.startTime || "00:00").trim().slice(0, 5);
+          const tsKey = `${payload.workDate || taipeiNowParts().ymd} ${/^\d{2}:\d{2}$/.test(tm) ? tm : "00:00"}`;
+          if (!wi.lastUsedAt || tsKey > wi.lastUsedAt) wi.lastUsedAt = tsKey;
         }
       }
       if (payload.workDescription && payload.workDescription !== payload.workItemName) {
@@ -847,7 +871,7 @@
       .join("");
 
     const itemSel = document.getElementById("intWorkItemSelect");
-    itemSel.innerHTML = getWorkItems()
+    itemSel.innerHTML = getWorkItemsSorted()
       .map((w) => `<option value="${escapeHtml(w.standardName)}">${escapeHtml(w.shortLabel)} — ${escapeHtml(w.colorGroup)}</option>`)
       .join("");
 
@@ -900,7 +924,7 @@
       .join("");
 
     const itemSel = document.getElementById("bfWorkItemSelect");
-    itemSel.innerHTML = getWorkItems()
+    itemSel.innerHTML = getWorkItemsSorted()
       .map((w) => `<option value="${escapeHtml(w.standardName)}">${escapeHtml(w.shortLabel)} — ${escapeHtml(w.colorGroup)}</option>`)
       .join("");
 
@@ -1082,7 +1106,7 @@
     }
 
     const itemSel = document.getElementById("editWorkItemSelect");
-    itemSel.innerHTML = getWorkItems()
+    itemSel.innerHTML = getWorkItemsSorted()
       .map((w) => `<option value="${escapeHtml(w.standardName)}">${escapeHtml(w.shortLabel)}（${escapeHtml(w.standardName)}）</option>`)
       .join("");
     itemSel.value = log.workItemName || "";
