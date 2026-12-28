@@ -67,8 +67,20 @@
             </div>
           </div>
 
-          <!-- 右欄（iPad 橫向）/ 下半部（手機直向）：2×2 常用專案 ＋ 展開全部 ＋ 臨時插單 -->
+          <!-- 右欄（iPad 橫向）/ 下半部（手機直向）：ALL/公司 獨立按鈕 ＋ 2×2 常用專案 ＋ 展開全部 ＋ 臨時插單 -->
           <div class="console-right">
+            <div class="special-quick-row">
+              <button class="btn-special-proj" id="btnSpecialAll" type="button">
+                <span class="sp-badge">ALL</span>
+                <span class="sp-label">共用專案</span>
+                <span class="sp-arrow">▾</span>
+              </button>
+              <button class="btn-special-proj company" id="btnSpecialCompany" type="button">
+                <span class="sp-badge">公司</span>
+                <span class="sp-label">內部事項</span>
+                <span class="sp-arrow">▾</span>
+              </button>
+            </div>
             <div class="panel-header">
               <span class="panel-title">高頻常用專案</span>
               <span class="panel-hint">依近 30 天頻率自動置頂</span>
@@ -231,6 +243,11 @@
 
       <!-- 步驟 2A：選擇工作項目（頂部 4 大按鈕 ＋ 下方完整 27 項色系分群） -->
       <div class="sheet-body" id="sheetStepSelect">
+        <div class="field sheet-pre-manual-box hidden" id="sheetPreManualWrap">
+          <span>第二層填寫選項（選擇既有或新增自訂項目）</span>
+          <select id="sheetPreManualSelect" class="text-input"></select>
+          <input type="text" id="sheetPreManualInput" class="text-input hidden" placeholder="輸入新項目名稱（開跑後自動加入選單）" />
+        </div>
         <div class="sheet-section-label">此專案最常用（點擊立即開跑）</div>
         <div class="top4-items-grid" id="sheetTop4Items"></div>
 

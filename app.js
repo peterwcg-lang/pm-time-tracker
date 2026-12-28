@@ -15,7 +15,29 @@
   const MANUAL_NAME_PRESETS = ["代位", "道援", "機接", "全公司例行", "內部跨部門", "主管交辦", "新專案評估"];
 
   function isManualNameRequired(proj) {
-    return !!(proj && (proj.requireManualName || String(proj.clientCode || "").trim().toUpperCase() === "ALL"));
+    if (!proj) return false;
+    const code = String(proj.clientCode || "").trim().toUpperCase();
+    return !!(proj.requireManualName || code === "ALL" || code === "公司");
+  }
+
+  function findSpecialProject(code) {
+    const target = String(code || "").trim().toUpperCase();
+    const list = getProjects();
+    return (
+      list.find((p) => String(p.clientCode || "").trim().toUpperCase() === target && p.clientCategory === "行政") ||
+      list.find((p) => String(p.clientCode || "").trim().toUpperCase() === target) ||
+      {
+        clientCategory: "行政",
+        clientCode: code,
+        clientName: code === "ALL" ? "全專案共用" : "公司內部事項",
+        defaultWorkType: "內部行政",
+        requireManualName: true,
+        sortWeight: code === "ALL" ? 301 : 302,
+        isActive: true,
+        usageCount30d: 0,
+        topWorkItems30d: {},
+      }
+    );
   }
 
   function getManualNameOptions() {
@@ -78,6 +100,7 @@
   }
 
   function renderAllManualQuickChips() {
+    renderManualSelectTo("sheetPreManualSelect", "sheetPreManualInput");
     renderManualSelectTo("microManualNameSelect", "microManualNameInput");
     renderManualSelectTo("bfManualNameSelect", "bfManualName");
     renderManualSelectTo("intManualNameSelect", "intManualNameInput");
@@ -791,6 +814,16 @@
     document.getElementById("sheetStepSelect").classList.remove("hidden");
     document.getElementById("sheetStepMicro").classList.add("hidden");
 
+    const preWrap = document.getElementById("sheetPreManualWrap");
+    if (preWrap) {
+      if (isManualNameRequired(proj)) {
+        preWrap.classList.remove("hidden");
+        renderManualSelectTo("sheetPreManualSelect", "sheetPreManualInput", "");
+      } else {
+        preWrap.classList.add("hidden");
+      }
+    }
+
     const allItems = getWorkItems();
     const projFreq = proj.topWorkItems30d || {};
     const top4Items = [...allItems]
@@ -829,13 +862,17 @@
     const item = getWorkItems().find((w) => w.standardName === standardName);
     if (!proj || !item) return;
 
+    const preManualInp = document.getElementById("sheetPreManualInput");
+    const preManualVal = isManualNameRequired(proj) && preManualInp ? preManualInp.value.trim() : "";
+    if (preManualVal) saveCustomManualName(preManualVal);
+
     const started = startNewTaskFlow({
       project: proj,
       workItem: item,
       isTempInterrupt: false,
       isInterruption: false,
       workDescription: "",
-      clientNameManual: ""
+      clientNameManual: preManualVal
     });
 
     if (!started) {
@@ -854,7 +891,7 @@
     manualInput.value = "";
     if (isManualNameRequired(proj)) {
       manualWrap.classList.remove("hidden");
-      renderAllManualQuickChips();
+      renderManualSelectTo("microManualNameSelect", "microManualNameInput", preManualVal);
     } else {
       manualWrap.classList.add("hidden");
     }
@@ -1362,6 +1399,20 @@
       if (!btn) return;
       openWorkItemSheet(btn.dataset.projectKey);
     };
+    const btnSpAll = document.getElementById("btnSpecialAll");
+    if (btnSpAll) {
+      btnSpAll.addEventListener("click", () => {
+        const proj = findSpecialProject("ALL");
+        openWorkItemSheet(getProjectKey(proj));
+      });
+    }
+    const btnSpCompany = document.getElementById("btnSpecialCompany");
+    if (btnSpCompany) {
+      btnSpCompany.addEventListener("click", () => {
+        const proj = findSpecialProject("公司");
+        openWorkItemSheet(getProjectKey(proj));
+      });
+    }
     document.getElementById("top4ProjectsGrid").addEventListener("click", onProjectClick);
     document.getElementById("allProjectsList").addEventListener("click", onProjectClick);
 
@@ -1416,6 +1467,7 @@
       if (btn) document.getElementById("microDescInput").value = btn.dataset.descChip;
     });
     [
+      ["sheetPreManualSelect", "sheetPreManualInput"],
       ["microManualNameSelect", "microManualNameInput"],
       ["bfManualNameSelect", "bfManualName"],
       ["intManualNameSelect", "intManualNameInput"],
