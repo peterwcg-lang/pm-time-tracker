@@ -209,9 +209,19 @@
     return [...list].sort((a, b) => (a.colOrder || 0) - (b.colOrder || 0));
   }
 
-  function getRecentDescriptions(clientCode) {
+  function getCategoryCodeKey(cat, code) {
+    return `${String(cat || "").trim()}||${String(code || "").trim()}`;
+  }
+
+  function getRecentDescriptions(projOrKey) {
     const map = (state.cache && state.cache.recentDescriptionsByCode) || MOCK_RECENT_DESC;
-    return Array.isArray(map[clientCode]) ? map[clientCode] : [];
+    if (projOrKey && typeof projOrKey === "object") {
+      const catCodeKey = getCategoryCodeKey(projOrKey.clientCategory, projOrKey.clientCode);
+      if (Array.isArray(map[catCodeKey])) return map[catCodeKey];
+      return [];
+    }
+    const raw = String(projOrKey || "").trim();
+    return Array.isArray(map[raw]) ? map[raw] : [];
   }
 
   function ensureInitialCache() {
@@ -350,7 +360,7 @@
       const p = (state.cache.projects || []).find(
         (x) =>
           x.clientCode === payload.clientCode &&
-          (!payload.clientCategory || x.clientCategory === payload.clientCategory)
+          x.clientCategory === payload.clientCategory
       );
       if (p) {
         p.usageCount30d = (p.usageCount30d || 0) + 1;
@@ -361,9 +371,10 @@
       }
       if (payload.workDescription && payload.workDescription !== payload.workItemName) {
         state.cache.recentDescriptionsByCode = state.cache.recentDescriptionsByCode || {};
-        const arr = state.cache.recentDescriptionsByCode[payload.clientCode] || [];
+        const catCodeKey = getCategoryCodeKey(payload.clientCategory, payload.clientCode);
+        const arr = state.cache.recentDescriptionsByCode[catCodeKey] || [];
         const nextArr = [payload.workDescription, ...arr.filter((x) => x !== payload.workDescription)].slice(0, 5);
-        state.cache.recentDescriptionsByCode[payload.clientCode] = nextArr;
+        state.cache.recentDescriptionsByCode[catCodeKey] = nextArr;
       }
     }
 
@@ -755,7 +766,7 @@
       manualWrap.classList.add("hidden");
     }
 
-    const recent = getRecentDescriptions(proj.clientCode);
+    const recent = getRecentDescriptions(proj);
     document.getElementById("microDescInput").value = "";
     document.getElementById("microInterruptToggle").checked = false;
     document.getElementById("microRecentDescChips").innerHTML = recent.length
@@ -910,7 +921,7 @@
 
   function renderBackfillRecentChips(projectKey) {
     const proj = findProjectByKey(projectKey);
-    const chips = getRecentDescriptions(proj ? proj.clientCode : projectKey);
+    const chips = getRecentDescriptions(proj || projectKey);
     const box = document.getElementById("bfRecentChips");
     box.innerHTML = chips
       .map((d) => `<button type="button" class="chip-btn" data-bf-desc="${escapeHtml(d)}">${escapeHtml(d)}</button>`)

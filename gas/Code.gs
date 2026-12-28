@@ -122,7 +122,9 @@ function handleBootstrap_(targetDate) {
       const logId = String(r[0] || "").trim();
       if (!logId) continue;
       const workDate = String(r[1] || "").trim().replace(/\//g, "-");
+      const clientCategory = String(r[8] || "").trim();
       const clientCode = String(r[9] || "").trim();
+      const projStatKey = clientCategory + "||" + clientCode;
       const workItemName = String(r[11] || "").trim();
       const workDesc = String(r[12] || "").trim();
 
@@ -162,11 +164,11 @@ function handleBootstrap_(targetDate) {
 
       if (in30d) {
         if (clientCode) {
-          projectUsage30d[clientCode] = (projectUsage30d[clientCode] || 0) + 1;
+          projectUsage30d[projStatKey] = (projectUsage30d[projStatKey] || 0) + 1;
           if (workItemName) {
-            if (!projectWorkItemUsage30d[clientCode]) projectWorkItemUsage30d[clientCode] = {};
-            projectWorkItemUsage30d[clientCode][workItemName] =
-              (projectWorkItemUsage30d[clientCode][workItemName] || 0) + 1;
+            if (!projectWorkItemUsage30d[projStatKey]) projectWorkItemUsage30d[projStatKey] = {};
+            projectWorkItemUsage30d[projStatKey][workItemName] =
+              (projectWorkItemUsage30d[projStatKey][workItemName] || 0) + 1;
           }
         }
         if (workItemName) {
@@ -175,16 +177,18 @@ function handleBootstrap_(targetDate) {
       }
     }
 
-    // 由最新往回擷取每個 Client_Code 最近 5 筆不重複 Work_Description
+    // 由最新往回擷取每個「專案類別||專案代號」最近 5 筆不重複 Work_Description
     for (let i = logVals.length - 1; i >= 0; i--) {
       const r = logVals[i];
+      const cat = String(r[8] || "").trim();
       const code = String(r[9] || "").trim();
+      const statKey = cat + "||" + code;
       const desc = String(r[12] || "").trim();
       const itemName = String(r[11] || "").trim();
       if (!code || !desc || desc === itemName) continue;
-      if (!recentDescMap[code]) recentDescMap[code] = [];
-      if (recentDescMap[code].length < 5 && recentDescMap[code].indexOf(desc) === -1) {
-        recentDescMap[code].push(desc);
+      if (!recentDescMap[statKey]) recentDescMap[statKey] = [];
+      if (recentDescMap[statKey].length < 5 && recentDescMap[statKey].indexOf(desc) === -1) {
+        recentDescMap[statKey].push(desc);
       }
     }
   }
@@ -198,19 +202,21 @@ function handleBootstrap_(targetDate) {
       const r = pVals[i];
       const isActive = parseBool_(r[6]);
       if (!isActive) continue;
+      const clientCategory = String(r[0] || "").trim();
       const clientCode = String(r[1] || "").trim();
       const clientName = String(r[2] || "").trim();
+      const projStatKey = clientCategory + "||" + clientCode;
       if (!clientCode && !clientName) continue;
       projects.push({
-        clientCategory: String(r[0] || "").trim(),
+        clientCategory: clientCategory,
         clientCode: clientCode,
         clientName: clientName,
         defaultWorkType: String(r[3] || "").trim() || "外部專案",
         requireManualName: parseBool_(r[4]),
         sortWeight: Number(r[5]) || 9999,
         isActive: true,
-        usageCount30d: projectUsage30d[clientCode] || 0,
-        topWorkItems30d: projectWorkItemUsage30d[clientCode] || {}
+        usageCount30d: projectUsage30d[projStatKey] || 0,
+        topWorkItems30d: projectWorkItemUsage30d[projStatKey] || {}
       });
     }
   }
