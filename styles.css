@@ -966,3 +966,26 @@ button, input, select {
     grid-column: span 2;
   }
 }
+
+/* 今日紀錄編輯按鈕與右側操作區 */
+.log-side-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.btn-edit-log {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid #CBD5E1;
+  background: #F8FAFC;
+  color: #0F172A;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-edit-log:active {
+  background: #E2E8F0;
+}

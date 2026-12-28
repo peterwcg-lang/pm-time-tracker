@@ -310,6 +310,54 @@
     </div>
   </div>
 
+  <!-- 編輯今日紀錄 Modal -->
+  <div class="modal-backdrop hidden" id="editLogModal">
+    <div class="modal-card modal-tall" role="dialog" aria-modal="true" aria-labelledby="editLogModalTitle">
+      <div class="modal-header">
+        <h2 id="editLogModalTitle">✏️ 編輯工時紀錄</h2>
+        <button class="icon-btn" id="closeEditLogBtn" type="button" aria-label="關閉">✕</button>
+      </div>
+      <form class="form-stack" id="editLogForm">
+        <input type="hidden" id="editLogId" />
+        <label class="field">
+          <span>專案（代號 ＋ 名稱 ＋ 分類）</span>
+          <select id="editProjectSelect" class="text-input" required></select>
+        </label>
+        <label class="field" id="editManualNameWrap">
+          <span>手動客戶／專案名稱（ALL / 行政選填或指定）</span>
+          <input type="text" id="editManualNameInput" class="text-input" placeholder="如：代位、全公司例行、主管交辦..." />
+        </label>
+        <label class="field">
+          <span>工作項目（27 項）</span>
+          <select id="editWorkItemSelect" class="text-input" required></select>
+        </label>
+        <div class="grid-2">
+          <label class="field">
+            <span>開始時間</span>
+            <input type="time" id="editStartTime" class="text-input" required />
+          </label>
+          <label class="field">
+            <span>結束時間</span>
+            <input type="time" id="editEndTime" class="text-input" required />
+          </label>
+        </div>
+        <label class="field">
+          <span>工作說明</span>
+          <input type="text" id="editDescInput" class="text-input" placeholder="補充具體工作內容..." />
+        </label>
+        <label class="field">
+          <span>額外備註（Extra_Note）</span>
+          <input type="text" id="editExtraNoteInput" class="text-input" placeholder="選填補充備註" />
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="editInterruptCheck" />
+          <span>標記為突發插單（Is_Interruption）</span>
+        </label>
+        <button class="btn-primary-lg" type="submit">✓ 儲存變更並同步</button>
+      </form>
+    </div>
+  </div>
+
   <!-- 連線與測試模式設定 Modal -->
   <div class="modal-backdrop hidden" id="settingsModal">
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">

@@ -84,6 +84,9 @@ function doPost(e) {
     if (action === "append_log") {
       return jsonOut_(handleAppendLog_(body.payload || {}));
     }
+    if (action === "update_log") {
+      return jsonOut_(handleUpdateLog_(body.payload || {}));
+    }
     return jsonOut_({ ok: false, error: "不支援的 POST action：" + action });
   } catch (err) {
     return jsonOut_({ ok: false, error: String(err && err.message ? err.message : err) });
@@ -330,6 +333,101 @@ function handleAppendLog_(payload) {
     return {
       ok: true,
       duplicate: false,
+      logId: logId,
+      rowNum: targetRow,
+      serverTime: formatServerTime_(new Date())
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * POST action="update_log"
+ * 依 Log_ID 原地更新既有紀錄（供「今日」清單編輯補充或變更資料，保留 Client_Code 前導零）
+ */
+function handleUpdateLog_(payload) {
+  const logId = String(payload.logId || "").trim();
+  if (!logId) {
+    return { ok: false, error: "缺少必填欄位 logId" };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = getDbSpreadsheet_();
+    const sheet = ss.getSheetByName(SHEET_RAW_LOGS);
+    if (!sheet) {
+      return { ok: false, error: "找不到工作表：" + SHEET_RAW_LOGS };
+    }
+
+    const lastRow = sheet.getLastRow();
+    let targetRow = -1;
+    let existingRow = null;
+    if (lastRow > 1) {
+      const allRows = sheet.getRange(2, 1, lastRow - 1, 18).getDisplayValues();
+      for (let i = allRows.length - 1; i >= 0; i--) {
+        if (String(allRows[i][0] || "").trim() === logId) {
+          targetRow = i + 2;
+          existingRow = allRows[i];
+          break;
+        }
+      }
+    }
+    if (targetRow === -1) {
+      // 若雲端尚未有該筆（例如離線尚未送達），自動降級為新增
+      return handleAppendLog_(payload);
+    }
+
+    const workDate = String(payload.workDate || existingRow[1] || formatYmd_(new Date())).trim();
+    const execMonth = String(payload.execMonth || workDate.slice(0, 7)).trim();
+    const startTime = String(payload.startTime !== undefined ? payload.startTime : existingRow[3]).trim();
+    const endTime = String(payload.endTime !== undefined ? payload.endTime : existingRow[4]).trim();
+    const durationMins = Number(payload.durationMins !== undefined ? payload.durationMins : existingRow[5]) || 0;
+    const durationHours =
+      payload.durationHours !== undefined && payload.durationHours !== null && payload.durationHours !== ""
+        ? Number(payload.durationHours)
+        : Math.round((durationMins / 60) * 100) / 100;
+    const workType = String(payload.workType !== undefined ? payload.workType : existingRow[7]).trim() || "外部專案";
+    const clientCategory = String(payload.clientCategory !== undefined ? payload.clientCategory : existingRow[8]).trim();
+    const clientCodeRaw = String(payload.clientCode !== undefined ? payload.clientCode : existingRow[9]).trim();
+    const clientNameManual = String(payload.clientNameManual !== undefined ? payload.clientNameManual : existingRow[10]).trim();
+    const workItemName = String(payload.workItemName !== undefined ? payload.workItemName : existingRow[11]).trim();
+    const workDescription = String(payload.workDescription !== undefined ? payload.workDescription : existingRow[12]).trim() || workItemName;
+    const staffName = String(payload.staffName || existingRow[13] || DEFAULT_STAFF_NAME).trim();
+    const recordMode = String(payload.recordMode || existingRow[14] || "即時").trim();
+    const isInterruption = payload.isInterruption !== undefined ? parseBool_(payload.isInterruption) : parseBool_(existingRow[15]);
+    const wipStatus = String(payload.wipStatus || existingRow[16] || "已完成").trim();
+    const extraNote = String(payload.extraNote !== undefined ? payload.extraNote : existingRow[17]).trim();
+
+    const rowData = [[
+      logId,
+      workDate,
+      execMonth,
+      startTime,
+      endTime,
+      durationMins,
+      durationHours,
+      workType,
+      clientCategory,
+      clientCodeRaw,
+      clientNameManual,
+      workItemName,
+      workDescription,
+      staffName,
+      recordMode,
+      isInterruption,
+      wipStatus,
+      extraNote
+    ]];
+
+    sheet.getRange(targetRow, 1, 1, 5).setNumberFormat("@");
+    sheet.getRange(targetRow, 10, 1, 1).setNumberFormat("@");
+    sheet.getRange(targetRow, 1, 1, 18).setValues(rowData);
+
+    return {
+      ok: true,
+      updated: true,
       logId: logId,
       rowNum: targetRow,
       serverTime: formatServerTime_(new Date())

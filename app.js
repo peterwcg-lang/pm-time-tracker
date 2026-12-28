@@ -11,7 +11,21 @@
 
   const MAX_WIP = 3;
   const PROJECT_CATEGORIES = ["全部", "代位", "道援", "汽週", "代位專席", "行政", "非工時"];
-  const MANUAL_NAME_PRESETS = ["全公司例行", "內部跨部門", "主管交辦", "新專案評估", "環哩匯支援"];
+  const MANUAL_NAME_PRESETS = ["代位", "道援", "機接", "全公司例行", "內部跨部門", "主管交辦", "新專案評估"];
+
+  function getProjectKey(p) {
+    if (!p) return "";
+    return `${String(p.clientCode || "").trim()}||${String(p.clientCategory || "").trim()}||${String(p.clientName || "").trim()}`;
+  }
+
+  function findProjectByKey(keyOrCode) {
+    const list = getProjects();
+    const raw = String(keyOrCode || "").trim();
+    if (!raw) return null;
+    const exact = list.find((p) => getProjectKey(p) === raw);
+    if (exact) return exact;
+    return list.find((p) => String(p.clientCode || "").trim() === raw) || null;
+  }
 
   // 內建 Mock 測試資料（與實際試算表 Master_Projects / Master_Work_Items 結構 100% 一致）
   const MOCK_WORK_ITEMS = [
@@ -282,10 +296,13 @@
 
     for (const payload of state.syncQueue) {
       try {
+        const actionName = payload._action || "append_log";
+        const cleanPayload = { ...payload };
+        delete cleanPayload._action;
         const resp = await fetch(state.settings.gasUrl, {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ action: "append_log", payload })
+          body: JSON.stringify({ action: actionName, payload: cleanPayload })
         });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const res = await resp.json();
@@ -330,7 +347,11 @@
   function enqueueAndOptimisticRecord(payload) {
     // 1. 樂觀更新本地頻率與歷史說明
     if (state.cache && payload.clientCode) {
-      const p = (state.cache.projects || []).find((x) => x.clientCode === payload.clientCode);
+      const p = (state.cache.projects || []).find(
+        (x) =>
+          x.clientCode === payload.clientCode &&
+          (!payload.clientCategory || x.clientCategory === payload.clientCategory)
+      );
       if (p) {
         p.usageCount30d = (p.usageCount30d || 0) + 1;
         if (payload.workItemName) {
@@ -605,7 +626,7 @@
     grid.innerHTML = top4
       .map(
         (p) => `
-        <button class="proj-card-lg" type="button" data-project-code="${escapeHtml(p.clientCode)}">
+        <button class="proj-card-lg" type="button" data-project-key="${escapeHtml(getProjectKey(p))}">
           <div class="proj-code-row">
             <span class="code-badge">${escapeHtml(p.clientCode)}</span>
             <span class="cat-tag">${escapeHtml(p.clientCategory)}</span>
@@ -645,7 +666,7 @@
     listEl.innerHTML = filtered
       .map(
         (p) => `
-        <button class="proj-mini-btn" type="button" data-project-code="${escapeHtml(p.clientCode)}">
+        <button class="proj-mini-btn" type="button" data-project-key="${escapeHtml(getProjectKey(p))}">
           <span class="code">${escapeHtml(p.clientCode)} · ${escapeHtml(p.clientCategory)}</span>
           <span class="name">${escapeHtml(p.clientName)}</span>
         </button>`
@@ -654,8 +675,8 @@
   }
 
   // ===== 2 步底部抽屜：選擇工作項目 ➔ 非阻塞微面板 =====
-  function openWorkItemSheet(projectCode) {
-    const proj = getProjects().find((p) => p.clientCode === projectCode);
+  function openWorkItemSheet(projectKey) {
+    const proj = findProjectByKey(projectKey);
     if (!proj) return;
     state.sheetProject = proj;
 
@@ -811,7 +832,7 @@
 
     const projSel = document.getElementById("intProjectSelect");
     projSel.innerHTML = getProjects()
-      .map((p) => `<option value="${escapeHtml(p.clientCode)}">${escapeHtml(p.clientCode)} ${escapeHtml(p.clientName)} (${escapeHtml(p.clientCategory)})</option>`)
+      .map((p) => `<option value="${escapeHtml(getProjectKey(p))}">${escapeHtml(p.clientCode)} ${escapeHtml(p.clientName)} (${escapeHtml(p.clientCategory)})</option>`)
       .join("");
 
     const itemSel = document.getElementById("intWorkItemSelect");
@@ -829,7 +850,7 @@
     if (!state.activeTimer) return;
     const code = document.getElementById("intProjectSelect").value;
     const stdName = document.getElementById("intWorkItemSelect").value;
-    const proj = getProjects().find((p) => p.clientCode === code);
+    const proj = findProjectByKey(code);
     const item = getWorkItems().find((w) => w.standardName === stdName);
     if (!proj || !item) return;
 
@@ -864,7 +885,7 @@
 
     const projSel = document.getElementById("bfProjectSelect");
     projSel.innerHTML = getProjects()
-      .map((p) => `<option value="${escapeHtml(p.clientCode)}">${escapeHtml(p.clientCode)} ${escapeHtml(p.clientName)} (${escapeHtml(p.clientCategory)})</option>`)
+      .map((p) => `<option value="${escapeHtml(getProjectKey(p))}">${escapeHtml(p.clientCode)} ${escapeHtml(p.clientName)} (${escapeHtml(p.clientCategory)})</option>`)
       .join("");
 
     const itemSel = document.getElementById("bfWorkItemSelect");
@@ -877,8 +898,8 @@
     checkBackfillOverlap();
   }
 
-  function syncManualNameVisibility(clientCode, wrapId) {
-    const proj = getProjects().find((p) => p.clientCode === clientCode);
+  function syncManualNameVisibility(projectKey, wrapId) {
+    const proj = findProjectByKey(projectKey);
     const wrap = document.getElementById(wrapId);
     if (proj && proj.requireManualName) {
       wrap.classList.remove("hidden");
@@ -887,8 +908,9 @@
     }
   }
 
-  function renderBackfillRecentChips(clientCode) {
-    const chips = getRecentDescriptions(clientCode);
+  function renderBackfillRecentChips(projectKey) {
+    const proj = findProjectByKey(projectKey);
+    const chips = getRecentDescriptions(proj ? proj.clientCode : projectKey);
     const box = document.getElementById("bfRecentChips");
     box.innerHTML = chips
       .map((d) => `<button type="button" class="chip-btn" data-bf-desc="${escapeHtml(d)}">${escapeHtml(d)}</button>`)
@@ -949,7 +971,7 @@
     const durationHours = Math.round((durationMins / 60) * 100) / 100;
     const code = document.getElementById("bfProjectSelect").value;
     const stdName = document.getElementById("bfWorkItemSelect").value;
-    const proj = getProjects().find((p) => p.clientCode === code);
+    const proj = findProjectByKey(code);
     const item = getWorkItems().find((w) => w.standardName === stdName);
     if (!proj || !item) return;
 
@@ -1018,13 +1040,114 @@
                 ${intTag}
                 ${deferTag}
               </div>
-              <div class="log-title">${escapeHtml(l.workItemName)}${l.clientNameManual ? ` · ${escapeHtml(l.clientNameManual)}` : ""}</div>
-              <div class="log-desc">${escapeHtml(l.workDescription)}</div>
+              <div class="log-title">${escapeHtml(l.clientCategory ? `[${l.clientCategory}] ` : "")}${escapeHtml(l.workItemName)}${l.clientNameManual ? ` · ${escapeHtml(l.clientNameManual)}` : ""}</div>
+              <div class="log-desc">${escapeHtml(l.workDescription)}${l.extraNote ? `｜備註：${escapeHtml(l.extraNote)}` : ""}</div>
             </div>
-            <span class="sync-tag ${isSynced ? "synced" : "pending"}">${isSynced ? "已同步" : "待補送"}</span>
+            <div class="log-side-actions">
+              <span class="sync-tag ${isSynced ? "synced" : "pending"}">${isSynced ? "已同步" : "待補送"}</span>
+              <button class="btn-edit-log" type="button" data-edit-log-id="${escapeHtml(l.logId)}">✏️ 編輯</button>
+            </div>
           </article>`;
       })
       .join("");
+  }
+
+  function openEditLogModal(logId) {
+    const log = state.todayLogs.find((l) => l.logId === logId);
+    if (!log) return;
+
+    const projSel = document.getElementById("editProjectSelect");
+    const projects = getProjects();
+    projSel.innerHTML = projects
+      .map((p) => `<option value="${escapeHtml(getProjectKey(p))}">${escapeHtml(p.clientCode)} ${escapeHtml(p.clientName)} (${escapeHtml(p.clientCategory)})</option>`)
+      .join("");
+
+    // 以「代號＋分類」精準預選原專案
+    const matchedProj =
+      projects.find((p) => p.clientCode === log.clientCode && p.clientCategory === log.clientCategory) ||
+      projects.find((p) => p.clientCode === log.clientCode);
+    if (matchedProj) {
+      projSel.value = getProjectKey(matchedProj);
+    }
+
+    const itemSel = document.getElementById("editWorkItemSelect");
+    itemSel.innerHTML = getWorkItems()
+      .map((w) => `<option value="${escapeHtml(w.standardName)}">${escapeHtml(w.shortLabel)}（${escapeHtml(w.standardName)}）</option>`)
+      .join("");
+    itemSel.value = log.workItemName || "";
+
+    document.getElementById("editLogId").value = log.logId;
+    document.getElementById("editManualNameInput").value = log.clientNameManual || "";
+    document.getElementById("editStartTime").value = log.startTime || "09:00";
+    document.getElementById("editEndTime").value = log.endTime || "09:30";
+    document.getElementById("editDescInput").value = log.workDescription || "";
+    document.getElementById("editExtraNoteInput").value = log.extraNote || "";
+    document.getElementById("editInterruptCheck").checked = Boolean(log.isInterruption);
+    document.getElementById("editLogModal").classList.remove("hidden");
+  }
+
+  function handleEditLogSubmit(e) {
+    e.preventDefault();
+    const logId = document.getElementById("editLogId").value;
+    const orig = state.todayLogs.find((l) => l.logId === logId);
+    if (!orig) return;
+
+    const projKey = document.getElementById("editProjectSelect").value;
+    const proj = findProjectByKey(projKey);
+    const stdName = document.getElementById("editWorkItemSelect").value;
+    const item = getWorkItems().find((w) => w.standardName === stdName);
+    const startTime = document.getElementById("editStartTime").value;
+    const endTime = document.getElementById("editEndTime").value;
+    const sMin = hmToMins(startTime);
+    const eMin = hmToMins(endTime);
+    if (sMin < 0 || eMin < 0 || eMin <= sMin) {
+      showToast("結束時間須晚於開始時間");
+      return;
+    }
+
+    const durationMins = eMin - sMin;
+    const durationHours = Math.round((durationMins / 60) * 100) / 100;
+    const workDescription = document.getElementById("editDescInput").value.trim() || (item ? item.standardName : stdName);
+    const updatedPayload = {
+      ...orig,
+      startTime,
+      endTime,
+      durationMins,
+      durationHours,
+      workType: proj ? proj.defaultWorkType || "外部專案" : orig.workType,
+      clientCategory: proj ? proj.clientCategory || "" : orig.clientCategory,
+      clientCode: proj ? String(proj.clientCode || "") : orig.clientCode,
+      clientNameManual: document.getElementById("editManualNameInput").value.trim(),
+      workItemName: item ? item.standardName : stdName,
+      workDescription,
+      isInterruption: document.getElementById("editInterruptCheck").checked,
+      extraNote: document.getElementById("editExtraNoteInput").value.trim(),
+    };
+    delete updatedPayload.syncStatus;
+
+    // 樂觀更新今日列表
+    state.todayLogs = state.todayLogs.map((l) =>
+      l.logId === logId ? { ...updatedPayload, syncStatus: "pending" } : l
+    );
+
+    // 若同筆 logId 尚在離線佇列等待 append_log，原地覆寫該筆；否則追加 update_log
+    const qIdx = state.syncQueue.findIndex((q) => q.logId === logId && (!q._action || q._action === "append_log"));
+    if (qIdx >= 0) {
+      state.syncQueue[qIdx] = { ...updatedPayload };
+    } else {
+      state.syncQueue.push({ ...updatedPayload, _action: "update_log" });
+    }
+    saveJson(STORAGE_KEYS.QUEUE, state.syncQueue);
+    if (state.cache) {
+      state.cache.todayLogs = state.todayLogs;
+      saveJson(STORAGE_KEYS.CACHE, state.cache);
+    }
+
+    document.getElementById("editLogModal").classList.add("hidden");
+    renderTodayView();
+    updateTopbarStatus();
+    showToast("✅ 已更新紀錄，正在同步至試算表");
+    setTimeout(() => flushSyncQueue(), 120);
   }
 
   function switchTab(tabName) {
@@ -1088,14 +1211,25 @@
       renderAllProjectsSection();
     });
 
-    // 點擊任一專案（Top 4 或全部清單）➔ 開啟 2 步抽屜
+    // 點擊任一專案（Top 4 或全部清單）➔ 開啟 2 步抽屜（使用複合鍵區分 ALL 不同分類）
     const onProjectClick = (e) => {
-      const btn = e.target.closest("[data-project-code]");
+      const btn = e.target.closest("[data-project-key]");
       if (!btn) return;
-      openWorkItemSheet(btn.dataset.projectCode);
+      openWorkItemSheet(btn.dataset.projectKey);
     };
     document.getElementById("top4ProjectsGrid").addEventListener("click", onProjectClick);
     document.getElementById("allProjectsList").addEventListener("click", onProjectClick);
+
+    // 今日紀錄編輯按鈕與 Modal
+    document.getElementById("todayLogsList").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-edit-log-id]");
+      if (!btn) return;
+      openEditLogModal(btn.dataset.editLogId);
+    });
+    document.getElementById("closeEditLogBtn").addEventListener("click", () => {
+      document.getElementById("editLogModal").classList.add("hidden");
+    });
+    document.getElementById("editLogForm").addEventListener("submit", handleEditLogSubmit);
 
     // WIP 膠囊點擊恢復
     document.getElementById("wipTray").addEventListener("click", (e) => {
