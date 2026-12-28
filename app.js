@@ -47,29 +47,41 @@
     renderAllManualQuickChips();
   }
 
-  function renderManualChipsTo(containerId, targetInputId) {
-    const box = document.getElementById(containerId);
-    if (!box) return;
+  const MANUAL_NEW_SENTINEL = "__CUSTOM_NEW__";
+
+  function renderManualSelectTo(selectId, inputId, currentVal) {
+    const sel = document.getElementById(selectId);
+    const inp = document.getElementById(inputId);
+    if (!sel || !inp) return;
     const opts = getManualNameOptions();
-    box.innerHTML = opts
-      .map(
-        (preset) =>
-          `<button type="button" class="chip-btn" data-manual-target="${escapeHtml(targetInputId)}" data-manual-preset="${escapeHtml(preset)}">${escapeHtml(preset)}</button>`
-      )
-      .join("");
+    const val = String(currentVal !== undefined ? currentVal : inp.value || "").trim();
+    const inList = val && opts.includes(val);
+    sel.innerHTML = [
+      `<option value="">— 請選擇子項目 —</option>`,
+      ...opts.map((opt) => `<option value="${escapeHtml(opt)}">${escapeHtml(opt)}</option>`),
+      `<option value="${MANUAL_NEW_SENTINEL}">➕ 新增自訂項目（手動輸入）...</option>`,
+    ].join("");
+
+    if (inList) {
+      sel.value = val;
+      inp.value = val;
+      inp.classList.add("hidden");
+    } else if (val) {
+      sel.value = MANUAL_NEW_SENTINEL;
+      inp.value = val;
+      inp.classList.remove("hidden");
+    } else {
+      sel.value = "";
+      inp.value = "";
+      inp.classList.add("hidden");
+    }
   }
 
   function renderAllManualQuickChips() {
-    const dl = document.getElementById("manualNameDatalist");
-    if (dl) {
-      dl.innerHTML = getManualNameOptions()
-        .map((opt) => `<option value="${escapeHtml(opt)}"></option>`)
-        .join("");
-    }
-    renderManualChipsTo("microManualQuickChips", "microManualNameInput");
-    renderManualChipsTo("bfManualQuickChips", "bfManualName");
-    renderManualChipsTo("intManualQuickChips", "intManualNameInput");
-    renderManualChipsTo("editManualQuickChips", "editManualNameInput");
+    renderManualSelectTo("microManualNameSelect", "microManualNameInput");
+    renderManualSelectTo("bfManualNameSelect", "bfManualName");
+    renderManualSelectTo("intManualNameSelect", "intManualNameInput");
+    renderManualSelectTo("editManualNameSelect", "editManualNameInput");
   }
 
   function getProjectKey(p) {
@@ -1403,14 +1415,24 @@
       const btn = e.target.closest("[data-desc-chip]");
       if (btn) document.getElementById("microDescInput").value = btn.dataset.descChip;
     });
-    ["microManualQuickChips", "bfManualQuickChips", "intManualQuickChips", "editManualQuickChips"].forEach((boxId) => {
-      const box = document.getElementById(boxId);
-      if (!box) return;
-      box.addEventListener("click", (e) => {
-        const btn = e.target.closest("[data-manual-preset]");
-        if (!btn) return;
-        const inp = document.getElementById(btn.dataset.manualTarget);
-        if (inp) inp.value = btn.dataset.manualPreset;
+    [
+      ["microManualNameSelect", "microManualNameInput"],
+      ["bfManualNameSelect", "bfManualName"],
+      ["intManualNameSelect", "intManualNameInput"],
+      ["editManualNameSelect", "editManualNameInput"],
+    ].forEach(([selectId, inputId]) => {
+      const sel = document.getElementById(selectId);
+      const inp = document.getElementById(inputId);
+      if (!sel || !inp) return;
+      sel.addEventListener("change", () => {
+        if (sel.value === MANUAL_NEW_SENTINEL) {
+          inp.value = "";
+          inp.classList.remove("hidden");
+          inp.focus();
+        } else {
+          inp.value = sel.value;
+          inp.classList.add("hidden");
+        }
       });
     });
 

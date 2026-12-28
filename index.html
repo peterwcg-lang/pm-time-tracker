@@ -152,9 +152,9 @@
             </label>
 
             <div class="field hidden" id="bfManualNameWrap">
-              <span>手動客戶／專案名稱（必填，輸入後自動加入未來選項）</span>
-              <div class="chip-row" id="bfManualQuickChips"></div>
-              <input type="text" id="bfManualName" class="text-input" list="manualNameDatalist" placeholder="例如：全公司例行 / 專案籌備" />
+              <span>ALL 獨立子項目（選單／新增）</span>
+              <select id="bfManualNameSelect" class="text-input"></select>
+              <input type="text" id="bfManualName" class="text-input hidden" placeholder="輸入新子項目名稱（儲存後自動加入選單）" />
             </div>
 
             <label class="field">
@@ -246,9 +246,9 @@
         </div>
 
         <div class="field hidden" id="microManualNameWrap">
-          <span>此專案須指定名稱（ALL / 公司 / 尚無，輸入後自動加入未來選項）</span>
-          <div class="chip-row" id="microManualQuickChips"></div>
-          <input type="text" id="microManualNameInput" class="text-input" list="manualNameDatalist" placeholder="手動輸入對象或專案名稱..." />
+          <span>ALL 獨立子項目（選單／新增）</span>
+          <select id="microManualNameSelect" class="text-input"></select>
+          <input type="text" id="microManualNameInput" class="text-input hidden" placeholder="輸入新子項目名稱（儲存後自動加入選單）" />
         </div>
 
         <div class="field">
@@ -295,9 +295,9 @@
           <select id="intProjectSelect" class="text-input"></select>
         </label>
         <div class="field hidden" id="intManualNameWrap">
-          <span>手動客戶／專案名稱（輸入後自動加入未來選項）</span>
-          <div class="chip-row" id="intManualQuickChips"></div>
-          <input type="text" id="intManualNameInput" class="text-input" list="manualNameDatalist" placeholder="請輸入實際對象名稱" />
+          <span>ALL 獨立子項目（選單／新增）</span>
+          <select id="intManualNameSelect" class="text-input"></select>
+          <input type="text" id="intManualNameInput" class="text-input hidden" placeholder="輸入新子項目名稱（儲存後自動加入選單）" />
         </div>
         <label class="field">
           <span>工作項目（27 項）</span>
@@ -326,11 +326,10 @@
           <select id="editProjectSelect" class="text-input" required></select>
         </label>
         <div class="field" id="editManualNameWrap">
-          <span>手動客戶／專案名稱（ALL / 行政選填或指定，輸入後自動加入未來選項）</span>
-          <div class="chip-row" id="editManualQuickChips"></div>
-          <input type="text" id="editManualNameInput" class="text-input" list="manualNameDatalist" placeholder="如：代位、全公司例行、主管交辦..." />
+          <span>ALL 獨立子項目（選單／新增，選填或指定）</span>
+          <select id="editManualNameSelect" class="text-input"></select>
+          <input type="text" id="editManualNameInput" class="text-input hidden" placeholder="輸入新子項目名稱（儲存後自動加入選單）" />
         </div>
-        <datalist id="manualNameDatalist"></datalist>
         <label class="field">
           <span>工作項目（27 項）</span>
           <select id="editWorkItemSelect" class="text-input" required></select>
