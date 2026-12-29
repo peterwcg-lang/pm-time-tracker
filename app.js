@@ -43,15 +43,33 @@
   function getManualNameOptions() {
     const localCustom = loadJson(STORAGE_KEYS.CUSTOM_MANUAL_NAMES, []);
     const cloudHist = (state.cache && Array.isArray(state.cache.manualNameHistory)) ? state.cache.manualNameHistory : [];
+    const fromMaster = getProjects()
+      .filter((p) => isSpecialCode(p))
+      .map((p) => String(p.clientName || "").trim())
+      .filter((n) => n && n !== "全專案共用" && n !== "公司內部事項");
     const seen = new Set();
     const out = [];
-    for (const raw of [...(Array.isArray(localCustom) ? localCustom : []), ...cloudHist, ...MANUAL_NAME_PRESETS]) {
+    for (const raw of [...(Array.isArray(localCustom) ? localCustom : []), ...cloudHist, ...fromMaster, ...MANUAL_NAME_PRESETS]) {
       const s = String(raw || "").trim();
       if (!s || seen.has(s)) continue;
       seen.add(s);
       out.push(s);
     }
     return out;
+  }
+
+  function buildProjectSelectOptionsHtml() {
+    const allProj = findSpecialProject("ALL");
+    const compProj = findSpecialProject("公司");
+    const normals = getProjects().filter((p) => !isSpecialCode(p));
+    const head = [
+      `<option value="${escapeHtml(getProjectKey(allProj))}">ALL 共用專案（選下方子項目）</option>`,
+      `<option value="${escapeHtml(getProjectKey(compProj))}">公司 內部事項（選下方子項目）</option>`,
+    ];
+    const body = normals.map(
+      (p) => `<option value="${escapeHtml(getProjectKey(p))}">${escapeHtml(p.clientCode)} ${escapeHtml(p.clientName)} (${escapeHtml(p.clientCategory)})</option>`
+    );
+    return head.concat(body).join("");
   }
 
   function saveCustomManualName(name) {
@@ -991,9 +1009,8 @@
     document.getElementById("intModalMeta").textContent = `本次插單累計 ${mins} 分鐘，請補選歸屬專案與工作項目後結算寫入：`;
 
     const projSel = document.getElementById("intProjectSelect");
-    projSel.innerHTML = getProjects()
-      .map((p) => `<option value="${escapeHtml(getProjectKey(p))}">${escapeHtml(p.clientCode)} ${escapeHtml(p.clientName)} (${escapeHtml(p.clientCategory)})</option>`)
-      .join("");
+    projSel.innerHTML = buildProjectSelectOptionsHtml();
+    syncManualNameVisibility(projSel.value, "intManualNameWrap");
 
     const itemSel = document.getElementById("intWorkItemSelect");
     itemSel.innerHTML = getWorkItemsSorted()
@@ -1045,9 +1062,7 @@
     document.getElementById("bfStartTime").value = taipeiNowParts(startDt).hm;
 
     const projSel = document.getElementById("bfProjectSelect");
-    projSel.innerHTML = getProjects()
-      .map((p) => `<option value="${escapeHtml(getProjectKey(p))}">${escapeHtml(p.clientCode)} ${escapeHtml(p.clientName)} (${escapeHtml(p.clientCategory)})</option>`)
-      .join("");
+    projSel.innerHTML = buildProjectSelectOptionsHtml();
 
     const itemSel = document.getElementById("bfWorkItemSelect");
     itemSel.innerHTML = getWorkItemsSorted()
@@ -1225,16 +1240,18 @@
 
     const projSel = document.getElementById("editProjectSelect");
     const projects = getProjects();
-    projSel.innerHTML = projects
-      .map((p) => `<option value="${escapeHtml(getProjectKey(p))}">${escapeHtml(p.clientCode)} ${escapeHtml(p.clientName)} (${escapeHtml(p.clientCategory)})</option>`)
-      .join("");
+    projSel.innerHTML = buildProjectSelectOptionsHtml();
 
-    // 以「代號＋分類」精準預選原專案
-    const matchedProj =
-      projects.find((p) => p.clientCode === log.clientCode && p.clientCategory === log.clientCategory) ||
-      projects.find((p) => p.clientCode === log.clientCode);
-    if (matchedProj) {
-      projSel.value = getProjectKey(matchedProj);
+    // 以統一入口或「代號＋分類」精準預選原專案
+    if (isSpecialCode(log.clientCode)) {
+      projSel.value = getProjectKey(findSpecialProject(log.clientCode));
+    } else {
+      const matchedProj =
+        projects.find((p) => p.clientCode === log.clientCode && p.clientCategory === log.clientCategory) ||
+        projects.find((p) => p.clientCode === log.clientCode);
+      if (matchedProj) {
+        projSel.value = getProjectKey(matchedProj);
+      }
     }
 
     const itemSel = document.getElementById("editWorkItemSelect");
@@ -1245,7 +1262,7 @@
 
     document.getElementById("editLogId").value = log.logId;
     document.getElementById("editManualNameInput").value = log.clientNameManual || "";
-    renderAllManualQuickChips();
+    renderManualSelectTo("editManualNameSelect", "editManualNameInput", log.clientNameManual || "");
     document.getElementById("editStartTime").value = log.startTime || "09:00";
     document.getElementById("editEndTime").value = log.endTime || "09:30";
     document.getElementById("editDescInput").value = log.workDescription || "";
