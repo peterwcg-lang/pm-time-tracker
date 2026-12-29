@@ -63,8 +63,8 @@
     const compProj = findSpecialProject("公司");
     const normals = getProjects().filter((p) => !isSpecialCode(p));
     const head = [
-      `<option value="${escapeHtml(getProjectKey(allProj))}">ALL 共用專案（選下方子項目）</option>`,
-      `<option value="${escapeHtml(getProjectKey(compProj))}">公司 內部事項（選下方子項目）</option>`,
+      `<option value="${escapeHtml(getProjectKey(allProj))}">ALL</option>`,
+      `<option value="${escapeHtml(getProjectKey(compProj))}">公司</option>`,
     ];
     const body = normals.map(
       (p) => `<option value="${escapeHtml(getProjectKey(p))}">${escapeHtml(p.clientCode)} ${escapeHtml(p.clientName)} (${escapeHtml(p.clientCategory)})</option>`
