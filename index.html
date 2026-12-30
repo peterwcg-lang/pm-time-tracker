@@ -158,10 +158,20 @@
 
             <div class="overlap-warning hidden" id="bfOverlapWarn"></div>
 
-            <label class="field">
+            <div class="field">
               <span>專案（代號 ＋ 名稱）</span>
-              <select id="bfProjectSelect" class="text-input" required></select>
-            </label>
+              <select id="bfProjectSelect" class="sr-only-select" tabindex="-1" aria-hidden="true"></select>
+              <div class="custom-select-wrap" id="bfProjectPicker">
+                <button type="button" class="text-input custom-select-trigger" id="bfProjectTrigger" aria-expanded="false" aria-haspopup="listbox">
+                  <span id="bfProjectTriggerText">請選擇專案</span>
+                  <span class="custom-select-arrow">▾</span>
+                </button>
+                <div class="custom-select-panel hidden" id="bfProjectPanel" role="listbox">
+                  <input type="search" id="bfProjectSearch" class="text-input custom-select-search" placeholder="搜尋代號或專案名稱..." autocomplete="off" />
+                  <div class="custom-select-list" id="bfProjectList"></div>
+                </div>
+              </div>
+            </div>
 
             <div class="field hidden" id="bfManualNameWrap">
               <span>ALL 獨立子項目（選單／新增）</span>

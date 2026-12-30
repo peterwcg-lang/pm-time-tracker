@@ -1063,6 +1063,8 @@
 
     const projSel = document.getElementById("bfProjectSelect");
     projSel.innerHTML = buildProjectSelectOptionsHtml();
+    syncBackfillProjectTrigger();
+    renderBackfillProjectList("");
 
     const itemSel = document.getElementById("bfWorkItemSelect");
     itemSel.innerHTML = getWorkItemsSorted()
@@ -1083,6 +1085,43 @@
     } else {
       wrap.classList.add("hidden");
     }
+  }
+
+  function syncBackfillProjectTrigger() {
+    const sel = document.getElementById("bfProjectSelect");
+    const txt = document.getElementById("bfProjectTriggerText");
+    if (!sel || !txt) return;
+    const opt = sel.options[sel.selectedIndex];
+    txt.textContent = opt ? opt.textContent : "請選擇專案";
+  }
+
+  function renderBackfillProjectList(keyword) {
+    const sel = document.getElementById("bfProjectSelect");
+    const list = document.getElementById("bfProjectList");
+    if (!sel || !list) return;
+    const q = String(keyword || "").trim().toLowerCase();
+    const curVal = sel.value;
+    const opts = Array.from(sel.options).filter((o) => {
+      if (!q) return true;
+      return o.textContent.toLowerCase().includes(q) || o.value.toLowerCase().includes(q);
+    });
+    if (opts.length === 0) {
+      list.innerHTML = `<div class="custom-select-empty">找不到符合「${escapeHtml(keyword)}」的專案</div>`;
+      return;
+    }
+    list.innerHTML = opts
+      .map(
+        (o) =>
+          `<button type="button" role="option" class="custom-select-option${o.value === curVal ? " selected" : ""}" data-bf-proj-val="${escapeHtml(o.value)}">${escapeHtml(o.textContent)}</button>`
+      )
+      .join("");
+  }
+
+  function closeBackfillProjectPanel() {
+    const panel = document.getElementById("bfProjectPanel");
+    const trigger = document.getElementById("bfProjectTrigger");
+    if (panel) panel.classList.add("hidden");
+    if (trigger) trigger.setAttribute("aria-expanded", "false");
   }
 
   function renderBackfillRecentChips(projectKey) {
@@ -1549,8 +1588,40 @@
 
     // 補登表單
     document.getElementById("bfProjectSelect").addEventListener("change", (e) => {
+      syncBackfillProjectTrigger();
       syncManualNameVisibility(e.target.value, "bfManualNameWrap");
       renderBackfillRecentChips(e.target.value);
+    });
+    document.getElementById("bfProjectTrigger").addEventListener("click", () => {
+      const panel = document.getElementById("bfProjectPanel");
+      const trigger = document.getElementById("bfProjectTrigger");
+      const search = document.getElementById("bfProjectSearch");
+      const willOpen = panel.classList.contains("hidden");
+      if (willOpen) {
+        panel.classList.remove("hidden");
+        trigger.setAttribute("aria-expanded", "true");
+        search.value = "";
+        renderBackfillProjectList("");
+        setTimeout(() => search.focus(), 60);
+      } else {
+        closeBackfillProjectPanel();
+      }
+    });
+    document.getElementById("bfProjectSearch").addEventListener("input", (e) => {
+      renderBackfillProjectList(e.target.value);
+    });
+    document.getElementById("bfProjectList").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-bf-proj-val]");
+      if (!btn) return;
+      const val = btn.dataset.bfProjVal;
+      const sel = document.getElementById("bfProjectSelect");
+      sel.value = val;
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      closeBackfillProjectPanel();
+    });
+    document.addEventListener("click", (e) => {
+      const wrap = document.getElementById("bfProjectPicker");
+      if (wrap && !wrap.contains(e.target)) closeBackfillProjectPanel();
     });
     document.getElementById("bfRecentChips").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-bf-desc]");
