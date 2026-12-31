@@ -1427,10 +1427,94 @@
     }
   }
 
+  function getTop10Combos() {
+    const map = {};
+    const cloudCombos = (state.cache && Array.isArray(state.cache.topCombos)) ? state.cache.topCombos : [];
+    cloudCombos.forEach((c) => {
+      if (!c || !c.workItemName) return;
+      const key = [c.clientCategory || "", c.clientCode || "", c.clientNameManual || "", c.workItemName || ""].join("||");
+      map[key] = {
+        clientCategory: c.clientCategory || "",
+        clientCode: String(c.clientCode || ""),
+        clientNameManual: String(c.clientNameManual || "").trim(),
+        workType: c.workType || "外部專案",
+        workItemName: c.workItemName,
+        workDescription: String(c.workDescription || "").trim(),
+        count: Number(c.count) || 1,
+        lastUsedAt: String(c.lastUsedAt || "")
+      };
+    });
+
+    // 若離線或本機剛新增紀錄，同步補算或加權當日紀錄，確保立即可見
+    if (cloudCombos.length === 0) {
+      (state.todayLogs || []).forEach((log) => {
+        if (!log || !log.workItemName) return;
+        const key = [log.clientCategory || "", log.clientCode || "", log.clientNameManual || "", log.workItemName || ""].join("||");
+        if (!map[key]) {
+          map[key] = {
+            clientCategory: log.clientCategory || "",
+            clientCode: String(log.clientCode || ""),
+            clientNameManual: String(log.clientNameManual || "").trim(),
+            workType: log.workType || "外部專案",
+            workItemName: log.workItemName,
+            workDescription: log.workDescription && log.workDescription !== log.workItemName ? log.workDescription : "",
+            count: 0,
+            lastUsedAt: `${log.workDate || ""} ${log.endTime || log.startTime || "00:00"}`
+          };
+        }
+        map[key].count += 1;
+      });
+    }
+
+    return Object.values(map)
+      .sort((a, b) => {
+        if (b.count !== a.count) return b.count - a.count;
+        return String(b.lastUsedAt || "").localeCompare(String(a.lastUsedAt || ""));
+      })
+      .slice(0, 10);
+  }
+
+  function renderTop10Combos() {
+    const grid = document.getElementById("top10CombosGrid");
+    if (!grid) return;
+    const combos = getTop10Combos();
+    if (combos.length === 0) {
+      grid.innerHTML = `<div class="top10-empty">尚無足夠歷史紀錄（同步雲端後自動產生 Top 10）</div>`;
+      return;
+    }
+    const items = getWorkItemsSorted();
+    grid.innerHTML = combos
+      .map((c, idx) => {
+        const w = items.find((it) => it.standardName === c.workItemName);
+        const cg = w ? w.colorGroup : "淺藍";
+        const colorCls = cg === "淺橘" ? " color-orange" : cg === "亮黃" ? " color-yellow" : "";
+        const proj = getProjects().find(
+          (p) => p.clientCode === c.clientCode && (!c.clientCategory || p.clientCategory === c.clientCategory)
+        );
+        const projLabel = c.clientNameManual
+          ? `${c.clientCode}·${c.clientNameManual}`
+          : proj
+            ? `${proj.clientCode} ${proj.clientName}`
+            : `${c.clientCode || c.clientCategory}`;
+        const itemLabel = w ? w.shortLabel : c.workItemName;
+        const descHtml = c.workDescription ? `<span class="top10-desc">${escapeHtml(c.workDescription)}</span>` : "";
+        return `<button type="button" class="top10-btn${colorCls}" data-top10-idx="${idx}" title="${escapeHtml(projLabel + " / " + c.workItemName + (c.workDescription ? " / " + c.workDescription : ""))}">
+          <div class="top10-btn-top">
+            <span class="top10-proj">${escapeHtml(projLabel)}</span>
+            <span class="top10-count">×${c.count}</span>
+          </div>
+          <span class="top10-item">${escapeHtml(itemLabel)}</span>
+          ${descHtml}
+        </button>`;
+      })
+      .join("");
+  }
+
   function renderAll() {
     updateTopbarStatus();
     renderTimerCard();
     renderWipTray();
+    renderTop10Combos();
     renderTop4Projects();
     renderAllProjectsSection();
     renderTodayView();
@@ -1447,6 +1531,43 @@
     document.getElementById("btnCompleteTimer").addEventListener("click", handleCompleteClick);
     document.getElementById("btnPauseTimer").addEventListener("click", handlePauseClick);
     document.getElementById("btnTempInterrupt").addEventListener("click", handleStartTempInterrupt);
+
+    // 左下方 Top 10 一鍵直開計時
+    const top10Grid = document.getElementById("top10CombosGrid");
+    if (top10Grid) {
+      top10Grid.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-top10-idx]");
+        if (!btn) return;
+        const combos = getTop10Combos();
+        const combo = combos[Number(btn.dataset.top10Idx)];
+        if (!combo) return;
+        const proj = getProjects().find(
+          (p) => p.clientCode === combo.clientCode && (!combo.clientCategory || p.clientCategory === combo.clientCategory)
+        ) || {
+          clientCategory: combo.clientCategory,
+          clientCode: combo.clientCode,
+          clientName: combo.clientNameManual || combo.clientCode,
+          defaultWorkType: combo.workType || "外部專案",
+          requireManualName: Boolean(combo.clientNameManual)
+        };
+        const item = getWorkItemsSorted().find((w) => w.standardName === combo.workItemName) || {
+          standardName: combo.workItemName,
+          shortLabel: combo.workItemName,
+          colorGroup: "淺藍"
+        };
+        const started = startNewTaskFlow({
+          project: proj,
+          workItem: item,
+          clientNameManual: combo.clientNameManual || "",
+          workDescription: combo.workDescription || "",
+          isInterruption: false,
+          isTempInterrupt: false
+        });
+        if (started) {
+          showToast(`⚡ 已開始：${proj.clientCode} ${combo.clientNameManual || ""} ${item.shortLabel}`);
+        }
+      });
+    }
 
     // 展開全部專案
     document.getElementById("btnToggleAllProjects").addEventListener("click", () => {

@@ -112,6 +112,8 @@ function handleBootstrap_(targetDate) {
   const projectWorkItemUsage30d = {}; // { clientCategory||clientCode: { workItemName: count } }
   const todayLogs = [];
   const recentDescMap = {}; // { clientCode: [desc1..5] }
+  const comboMap = {}; // { comboKey: { count, lastUsedAt, ... } }
+  let topCombos = [];
 
   if (logSheet && logSheet.getLastRow() > 1) {
     const numRows = logSheet.getLastRow() - 1;
@@ -171,6 +173,38 @@ function handleBootstrap_(targetDate) {
         const tsKey = ymdKey + " " + (/^\d{2}:\d{2}$/.test(tmRaw) ? tmRaw : "00:00");
         if (!workItemLastUsed[workItemName] || tsKey > workItemLastUsed[workItemName]) {
           workItemLastUsed[workItemName] = tsKey;
+        }
+      }
+
+      // 累計全歷史「完整設定組合」頻率，供前端左下方 Top 10 一鍵直開計時
+      if ((clientCode || clientCategory) && workItemName) {
+        const manualNmRow = String(r[10] || "").trim();
+        const comboKey = [clientCategory, clientCode, manualNmRow, workItemName].join("||");
+        let tsKeyCombo = "";
+        if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(workDate)) {
+          const dp2 = workDate.split("-");
+          const ymd2 = dp2[0] + "-" + dp2[1].padStart(2, "0") + "-" + dp2[2].padStart(2, "0");
+          const tm2 = String(r[4] || r[3] || "00:00").trim().slice(0, 5);
+          tsKeyCombo = ymd2 + " " + (/^\d{2}:\d{2}$/.test(tm2) ? tm2 : "00:00");
+        }
+        if (!comboMap[comboKey]) {
+          comboMap[comboKey] = {
+            clientCategory: clientCategory,
+            clientCode: clientCode,
+            clientNameManual: manualNmRow,
+            workType: String(r[7] || "").trim() || "外部專案",
+            workItemName: workItemName,
+            workDescription: workDesc && workDesc !== workItemName ? workDesc : "",
+            count: 0,
+            lastUsedAt: tsKeyCombo
+          };
+        }
+        comboMap[comboKey].count += 1;
+        if (!tsKeyCombo || tsKeyCombo >= comboMap[comboKey].lastUsedAt) {
+          comboMap[comboKey].lastUsedAt = tsKeyCombo;
+          if (workDesc && workDesc !== workItemName) {
+            comboMap[comboKey].workDescription = workDesc;
+          }
         }
       }
 
@@ -272,6 +306,14 @@ function handleBootstrap_(targetDate) {
 
   todayLogs.reverse(); // 最新一筆置頂
 
+    topCombos = Object.keys(comboMap)
+      .map(function (k) { return comboMap[k]; })
+      .sort(function (a, b) {
+        if (b.count !== a.count) return b.count - a.count;
+        return String(b.lastUsedAt || "").localeCompare(String(a.lastUsedAt || ""));
+      })
+      .slice(0, 10);
+
   return {
     ok: true,
     serverTime: formatServerTime_(now),
@@ -280,7 +322,8 @@ function handleBootstrap_(targetDate) {
     workItems: workItems,
     todayLogs: todayLogs,
     recentDescriptionsByCode: recentDescMap,
-    manualNameHistory: typeof manualNameHistory !== "undefined" ? manualNameHistory : []
+    manualNameHistory: typeof manualNameHistory !== "undefined" ? manualNameHistory : [],
+    topCombos: topCombos
   };
 }
 
