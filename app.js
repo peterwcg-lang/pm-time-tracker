@@ -12,6 +12,8 @@
 
   const MAX_WIP = 3;
   const PROJECT_CATEGORIES = ["全部", "代位", "道援", "汽週", "代位專席", "行政", "非工時"];
+  const WORK_TYPE_OPTIONS = ["內部專案", "外部專案", "內部行政", "外部行政", "法定休息"];
+  const CLIENT_CATEGORY_OPTIONS = ["代位", "道援", "汽週", "代位專席", "行政", "非工時"];
   const MANUAL_NAME_PRESETS = ["代位", "道援", "機接", "全公司例行", "內部跨部門", "主管交辦", "新專案評估"];
 
   function isManualNameRequired(proj) {
@@ -40,22 +42,90 @@
     );
   }
 
-  function getManualNameOptions() {
+  function getMasterSpecialMetaMap(code) {
+    const target = String(code || "").trim().toUpperCase();
+    const map = {};
+    getProjects().forEach((p) => {
+      if (String(p.clientCode || "").trim().toUpperCase() !== target) return;
+      const nm = String(p.clientName || "").trim();
+      if (!nm || nm === "全專案共用" || nm === "公司內部事項") return;
+      if (!map[nm]) {
+        map[nm] = {
+          clientCategory: String(p.clientCategory || "").trim() || "行政",
+          defaultWorkType: String(p.defaultWorkType || "").trim() || "內部行政",
+        };
+      }
+    });
+    return map;
+  }
+
+  function findSpecialMeta(code, manualName) {
+    const nm = String(manualName || "").trim();
+    if (code && nm) {
+      const map = getMasterSpecialMetaMap(code);
+      if (map[nm]) return map[nm];
+    }
+    const base = findSpecialProject(code);
+    return {
+      clientCategory: String(base.clientCategory || "行政").trim(),
+      defaultWorkType: String(base.defaultWorkType || "內部行政").trim(),
+    };
+  }
+
+  function getManualNameOptions(filterCode) {
+    const target = String(filterCode || "").trim().toUpperCase();
     const localCustom = loadJson(STORAGE_KEYS.CUSTOM_MANUAL_NAMES, []);
     const cloudHist = (state.cache && Array.isArray(state.cache.manualNameHistory)) ? state.cache.manualNameHistory : [];
-    const fromMaster = getProjects()
+
+    // 若指定 ALL 或 公司，優先僅列出該代碼對應之 Master_Projects 子項目（避免 ALL 與公司混雜）
+    const masterList = [];
+    const otherMasterSet = new Set();
+    getProjects()
       .filter((p) => isSpecialCode(p))
-      .map((p) => String(p.clientName || "").trim())
-      .filter((n) => n && n !== "全專案共用" && n !== "公司內部事項");
+      .forEach((p) => {
+        const nm = String(p.clientName || "").trim();
+        if (!nm || nm === "全專案共用" || nm === "公司內部事項") return;
+        const pCode = String(p.clientCode || "").trim().toUpperCase();
+        if (!target || pCode === target) {
+          masterList.push(nm);
+        } else {
+          otherMasterSet.add(nm);
+        }
+      });
+
     const seen = new Set();
     const out = [];
-    for (const raw of [...(Array.isArray(localCustom) ? localCustom : []), ...cloudHist, ...fromMaster, ...MANUAL_NAME_PRESETS]) {
+    const pool = target
+      ? [...masterList, ...(Array.isArray(localCustom) ? localCustom : []), ...cloudHist]
+      : [...(Array.isArray(localCustom) ? localCustom : []), ...cloudHist, ...masterList, ...MANUAL_NAME_PRESETS];
+
+    for (const raw of pool) {
       const s = String(raw || "").trim();
       if (!s || seen.has(s)) continue;
+      if (target && otherMasterSet.has(s) && !masterList.includes(s)) continue;
       seen.add(s);
       out.push(s);
     }
     return out;
+  }
+
+  function renderWorkTypeAndCategorySelects(wtSelectId, catSelectId, currentWt, currentCat) {
+    const wtSel = document.getElementById(wtSelectId);
+    const catSel = document.getElementById(catSelectId);
+    if (wtSel) {
+      const wtList = [...WORK_TYPE_OPTIONS];
+      const wtVal = String(currentWt || "").trim() || "內部行政";
+      if (!wtList.includes(wtVal)) wtList.push(wtVal);
+      wtSel.innerHTML = wtList.map((opt) => `<option value="${escapeHtml(opt)}">${escapeHtml(opt)}</option>`).join("");
+      wtSel.value = wtVal;
+    }
+    if (catSel) {
+      const catList = [...CLIENT_CATEGORY_OPTIONS];
+      const catVal = String(currentCat || "").trim() || "行政";
+      if (!catList.includes(catVal)) catList.push(catVal);
+      catSel.innerHTML = catList.map((opt) => `<option value="${escapeHtml(opt)}">${escapeHtml(opt)}</option>`).join("");
+      catSel.value = catVal;
+    }
   }
 
   function buildProjectSelectOptionsHtml() {
@@ -89,11 +159,11 @@
 
   const MANUAL_NEW_SENTINEL = "__CUSTOM_NEW__";
 
-  function renderManualSelectTo(selectId, inputId, currentVal) {
+  function renderManualSelectTo(selectId, inputId, currentVal, filterCode) {
     const sel = document.getElementById(selectId);
     const inp = document.getElementById(inputId);
     if (!sel || !inp) return;
-    const opts = getManualNameOptions();
+    const opts = getManualNameOptions(filterCode);
     const val = String(currentVal !== undefined ? currentVal : inp.value || "").trim();
     const inList = val && opts.includes(val);
     sel.innerHTML = [
@@ -856,7 +926,13 @@
     if (preWrap) {
       if (isManualNameRequired(proj)) {
         preWrap.classList.remove("hidden");
-        renderManualSelectTo("sheetPreManualSelect", "sheetPreManualInput", "");
+        renderManualSelectTo("sheetPreManualSelect", "sheetPreManualInput", "", proj.clientCode);
+        renderWorkTypeAndCategorySelects(
+          "sheetPreWorkTypeSelect",
+          "sheetPreCategorySelect",
+          proj.defaultWorkType || "內部行政",
+          proj.clientCategory || "行政"
+        );
       } else {
         preWrap.classList.add("hidden");
       }
@@ -904,8 +980,18 @@
     const preManualVal = isManualNameRequired(proj) && preManualInp ? preManualInp.value.trim() : "";
     if (preManualVal) saveCustomManualName(preManualVal);
 
+    const preWtSel = document.getElementById("sheetPreWorkTypeSelect");
+    const preCatSel = document.getElementById("sheetPreCategorySelect");
+    const effectiveProj = isManualNameRequired(proj)
+      ? {
+          ...proj,
+          defaultWorkType: (preWtSel && preWtSel.value) || proj.defaultWorkType || "內部行政",
+          clientCategory: (preCatSel && preCatSel.value) || proj.clientCategory || "行政",
+        }
+      : proj;
+
     const started = startNewTaskFlow({
-      project: proj,
+      project: effectiveProj,
       workItem: item,
       isTempInterrupt: false,
       isInterruption: false,
@@ -927,9 +1013,15 @@
     const manualWrap = document.getElementById("microManualNameWrap");
     const manualInput = document.getElementById("microManualNameInput");
     manualInput.value = "";
-    if (isManualNameRequired(proj)) {
+    if (isManualNameRequired(effectiveProj)) {
       manualWrap.classList.remove("hidden");
-      renderManualSelectTo("microManualNameSelect", "microManualNameInput", preManualVal);
+      renderManualSelectTo("microManualNameSelect", "microManualNameInput", preManualVal, effectiveProj.clientCode);
+      renderWorkTypeAndCategorySelects(
+        "microWorkTypeSelect",
+        "microCategorySelect",
+        effectiveProj.defaultWorkType || "內部行政",
+        effectiveProj.clientCategory || "行政"
+      );
     } else {
       manualWrap.classList.add("hidden");
     }
@@ -948,6 +1040,15 @@
     const manual = document.getElementById("microManualNameInput").value.trim();
     const isInt = document.getElementById("microInterruptToggle").checked;
     if (manual) saveCustomManualName(manual);
+    if (state.activeTimer.project && isManualNameRequired(state.activeTimer.project)) {
+      const mWt = document.getElementById("microWorkTypeSelect");
+      const mCat = document.getElementById("microCategorySelect");
+      state.activeTimer.project = {
+        ...state.activeTimer.project,
+        defaultWorkType: (mWt && mWt.value) || state.activeTimer.project.defaultWorkType || "內部行政",
+        clientCategory: (mCat && mCat.value) || state.activeTimer.project.clientCategory || "行政",
+      };
+    }
     state.activeTimer.workDescription = desc;
     state.activeTimer.clientNameManual = manual;
     state.activeTimer.isInterruption = isInt;
@@ -1040,9 +1141,17 @@
     }
     if (manual) saveCustomManualName(manual);
 
+    const effectiveProj = isManualNameRequired(proj)
+      ? {
+          ...proj,
+          defaultWorkType: (document.getElementById("intWorkTypeSelect")?.value) || proj.defaultWorkType || "內部行政",
+          clientCategory: (document.getElementById("intCategorySelect")?.value) || proj.clientCategory || "行政",
+        }
+      : proj;
+
     const updatedTask = {
       ...state.activeTimer,
-      project: proj,
+      project: effectiveProj,
       workItem: item,
       clientNameManual: manual,
       workDescription: document.getElementById("intDescInput").value.trim()
@@ -1081,8 +1190,22 @@
   function syncManualNameVisibility(projectKey, wrapId) {
     const proj = findProjectByKey(projectKey);
     const wrap = document.getElementById(wrapId);
+    if (!wrap) return;
     if (isManualNameRequired(proj)) {
       wrap.classList.remove("hidden");
+      const map = {
+        bfManualNameWrap: ["bfManualNameSelect", "bfManualName", "bfWorkTypeSelect", "bfCategorySelect"],
+        intManualNameWrap: ["intManualNameSelect", "intManualNameInput", "intWorkTypeSelect", "intCategorySelect"],
+        editManualNameWrap: ["editManualNameSelect", "editManualNameInput", "editWorkTypeSelect", "editCategorySelect"],
+      };
+      const cfg = map[wrapId];
+      if (cfg) {
+        const curInp = document.getElementById(cfg[1]);
+        const curVal = curInp ? curInp.value.trim() : "";
+        renderManualSelectTo(cfg[0], cfg[1], curVal, proj.clientCode);
+        const meta = findSpecialMeta(proj.clientCode, curVal);
+        renderWorkTypeAndCategorySelects(cfg[2], cfg[3], meta.defaultWorkType, meta.clientCategory);
+      }
       renderAllManualQuickChips();
     } else {
       wrap.classList.add("hidden");
@@ -1201,6 +1324,8 @@
     if (manual) saveCustomManualName(manual);
 
     const desc = document.getElementById("bfDescInput").value.trim() || item.standardName;
+    const bfWt = isManualNameRequired(proj) ? (document.getElementById("bfWorkTypeSelect")?.value || proj.defaultWorkType || "內部行政") : (proj.defaultWorkType || "外部專案");
+    const bfCat = isManualNameRequired(proj) ? (document.getElementById("bfCategorySelect")?.value || proj.clientCategory || "行政") : (proj.clientCategory || "");
     const payload = {
       logId: generateLogId(),
       workDate,
@@ -1209,8 +1334,8 @@
       endTime,
       durationMins,
       durationHours,
-      workType: proj.defaultWorkType || "外部專案",
-      clientCategory: proj.clientCategory || "",
+      workType: bfWt,
+      clientCategory: bfCat,
       clientCode: String(proj.clientCode),
       clientNameManual: manual,
       workItemName: item.standardName,
@@ -1303,7 +1428,22 @@
 
     document.getElementById("editLogId").value = log.logId;
     document.getElementById("editManualNameInput").value = log.clientNameManual || "";
-    renderManualSelectTo("editManualNameSelect", "editManualNameInput", log.clientNameManual || "");
+    const editProjObj = findProjectByKey(projSel.value);
+    const editManualWrap = document.getElementById("editManualNameWrap");
+    if (editManualWrap) {
+      if (isManualNameRequired(editProjObj)) {
+        editManualWrap.classList.remove("hidden");
+      } else {
+        editManualWrap.classList.add("hidden");
+      }
+    }
+    renderManualSelectTo("editManualNameSelect", "editManualNameInput", log.clientNameManual || "", editProjObj ? editProjObj.clientCode : "");
+    renderWorkTypeAndCategorySelects(
+      "editWorkTypeSelect",
+      "editCategorySelect",
+      log.workType || (editProjObj ? editProjObj.defaultWorkType : "內部行政"),
+      log.clientCategory || (editProjObj ? editProjObj.clientCategory : "行政")
+    );
     document.getElementById("editStartTime").value = log.startTime || "09:00";
     document.getElementById("editEndTime").value = log.endTime || "09:30";
     document.getElementById("editDescInput").value = log.workDescription || "";
@@ -1366,16 +1506,25 @@
     const durationMins = eMin - sMin;
     const durationHours = Math.round((durationMins / 60) * 100) / 100;
     const workDescription = document.getElementById("editDescInput").value.trim() || (item ? item.standardName : stdName);
+    const isSpecialEdit = proj && isManualNameRequired(proj);
+    const editWtVal = isSpecialEdit
+      ? (document.getElementById("editWorkTypeSelect")?.value || orig.workType || proj.defaultWorkType || "內部行政")
+      : (proj ? proj.defaultWorkType || "外部專案" : orig.workType);
+    const editCatVal = isSpecialEdit
+      ? (document.getElementById("editCategorySelect")?.value || orig.clientCategory || proj.clientCategory || "行政")
+      : (proj ? proj.clientCategory || "" : orig.clientCategory);
+
     const updatedPayload = {
       ...orig,
       startTime,
       endTime,
       durationMins,
       durationHours,
-      workType: proj ? proj.defaultWorkType || "外部專案" : orig.workType,
-      clientCategory: proj ? proj.clientCategory || "" : orig.clientCategory,
+      workType: editWtVal,
+      clientCategory: editCatVal,
       clientCode: proj ? String(proj.clientCode || "") : orig.clientCode,
       clientNameManual: (() => {
+        if (!isSpecialEdit) return "";
         const mv = document.getElementById("editManualNameInput").value.trim();
         if (mv) saveCustomManualName(mv);
         return mv;
@@ -1668,12 +1817,12 @@
       if (btn) document.getElementById("microDescInput").value = btn.dataset.descChip;
     });
     [
-      ["sheetPreManualSelect", "sheetPreManualInput"],
-      ["microManualNameSelect", "microManualNameInput"],
-      ["bfManualNameSelect", "bfManualName"],
-      ["intManualNameSelect", "intManualNameInput"],
-      ["editManualNameSelect", "editManualNameInput"],
-    ].forEach(([selectId, inputId]) => {
+      ["sheetPreManualSelect", "sheetPreManualInput", "sheetPreWorkTypeSelect", "sheetPreCategorySelect", () => state.sheetProject?.clientCode || ""],
+      ["microManualNameSelect", "microManualNameInput", "microWorkTypeSelect", "microCategorySelect", () => state.activeTimer?.project?.clientCode || ""],
+      ["bfManualNameSelect", "bfManualName", "bfWorkTypeSelect", "bfCategorySelect", () => findProjectByKey(document.getElementById("bfProjectSelect").value)?.clientCode || ""],
+      ["intManualNameSelect", "intManualNameInput", "intWorkTypeSelect", "intCategorySelect", () => findProjectByKey(document.getElementById("intProjectSelect").value)?.clientCode || ""],
+      ["editManualNameSelect", "editManualNameInput", "editWorkTypeSelect", "editCategorySelect", () => findProjectByKey(document.getElementById("editProjectSelect").value)?.clientCode || ""],
+    ].forEach(([selectId, inputId, wtSelectId, catSelectId, codeGetter]) => {
       const sel = document.getElementById(selectId);
       const inp = document.getElementById(inputId);
       if (!sel || !inp) return;
@@ -1685,9 +1834,21 @@
         } else {
           inp.value = sel.value;
           inp.classList.add("hidden");
+          // 選到 Master_Projects 既有子項目時自動預填對應之工時屬性與歸屬類別（仍可手動修改）
+          if (sel.value) {
+            const meta = findSpecialMeta(codeGetter(), sel.value);
+            renderWorkTypeAndCategorySelects(wtSelectId, catSelectId, meta.defaultWorkType, meta.clientCategory);
+          }
         }
       });
     });
+
+    const editProjSelEl = document.getElementById("editProjectSelect");
+    if (editProjSelEl) {
+      editProjSelEl.addEventListener("change", (e) => {
+        syncManualNameVisibility(e.target.value, "editManualNameWrap");
+      });
+    }
 
     // WIP 強制收斂 Modal
     document.getElementById("closeWipModalBtn").addEventListener("click", () => {

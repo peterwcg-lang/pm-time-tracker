@@ -183,9 +183,19 @@
             </div>
 
             <div class="field hidden" id="bfManualNameWrap">
-              <span>ALL 獨立子項目（選單／新增）</span>
+              <span>獨立子項目（選單／新增）</span>
               <select id="bfManualNameSelect" class="text-input"></select>
               <input type="text" id="bfManualName" class="text-input hidden" placeholder="輸入新子項目名稱（儲存後自動加入選單）" />
+              <div class="form-row-2" style="margin-top:8px;">
+                <label class="field">
+                  <span>工時屬性（Work_Type）</span>
+                  <select id="bfWorkTypeSelect" class="text-input"></select>
+                </label>
+                <label class="field">
+                  <span>歸屬類別（Client_Category）</span>
+                  <select id="bfCategorySelect" class="text-input"></select>
+                </label>
+              </div>
             </div>
 
             <label class="field">
@@ -263,9 +273,19 @@
       <!-- 步驟 2A：選擇工作項目（頂部 4 大按鈕 ＋ 下方完整 27 項色系分群） -->
       <div class="sheet-body" id="sheetStepSelect">
         <div class="field sheet-pre-manual-box hidden" id="sheetPreManualWrap">
-          <span>第二層填寫選項（選擇既有或新增自訂項目）</span>
+          <span>第二層獨立設定（子項目／工時屬性／歸屬類別）</span>
           <select id="sheetPreManualSelect" class="text-input"></select>
           <input type="text" id="sheetPreManualInput" class="text-input hidden" placeholder="輸入新項目名稱（開跑後自動加入選單）" />
+          <div class="form-row-2" style="margin-top:8px;">
+            <label class="field">
+              <span>工時屬性</span>
+              <select id="sheetPreWorkTypeSelect" class="text-input"></select>
+            </label>
+            <label class="field">
+              <span>歸屬類別</span>
+              <select id="sheetPreCategorySelect" class="text-input"></select>
+            </label>
+          </div>
         </div>
         <div class="sheet-section-label">此專案最常用（點擊立即開跑）</div>
         <div class="top4-items-grid" id="sheetTop4Items"></div>
@@ -282,9 +302,19 @@
         </div>
 
         <div class="field hidden" id="microManualNameWrap">
-          <span>ALL 獨立子項目（選單／新增）</span>
+          <span>第二層獨立設定（子項目／工時屬性／歸屬類別）</span>
           <select id="microManualNameSelect" class="text-input"></select>
           <input type="text" id="microManualNameInput" class="text-input hidden" placeholder="輸入新子項目名稱（儲存後自動加入選單）" />
+          <div class="form-row-2" style="margin-top:8px;">
+            <label class="field">
+              <span>工時屬性</span>
+              <select id="microWorkTypeSelect" class="text-input"></select>
+            </label>
+            <label class="field">
+              <span>歸屬類別</span>
+              <select id="microCategorySelect" class="text-input"></select>
+            </label>
+          </div>
         </div>
 
         <div class="field">
@@ -331,9 +361,19 @@
           <select id="intProjectSelect" class="text-input"></select>
         </label>
         <div class="field hidden" id="intManualNameWrap">
-          <span>ALL 獨立子項目（選單／新增）</span>
+          <span>第二層獨立設定（子項目／工時屬性／歸屬類別）</span>
           <select id="intManualNameSelect" class="text-input"></select>
           <input type="text" id="intManualNameInput" class="text-input hidden" placeholder="輸入新子項目名稱（儲存後自動加入選單）" />
+          <div class="form-row-2" style="margin-top:8px;">
+            <label class="field">
+              <span>工時屬性</span>
+              <select id="intWorkTypeSelect" class="text-input"></select>
+            </label>
+            <label class="field">
+              <span>歸屬類別</span>
+              <select id="intCategorySelect" class="text-input"></select>
+            </label>
+          </div>
         </div>
         <label class="field">
           <span>工作項目（27 項）</span>
@@ -362,9 +402,19 @@
           <select id="editProjectSelect" class="text-input" required></select>
         </label>
         <div class="field" id="editManualNameWrap">
-          <span>ALL 獨立子項目（選單／新增，選填或指定）</span>
+          <span>第二層獨立設定（子項目／工時屬性／歸屬類別）</span>
           <select id="editManualNameSelect" class="text-input"></select>
           <input type="text" id="editManualNameInput" class="text-input hidden" placeholder="輸入新子項目名稱（儲存後自動加入選單）" />
+          <div class="form-row-2" style="margin-top:8px;">
+            <label class="field">
+              <span>工時屬性（Work_Type）</span>
+              <select id="editWorkTypeSelect" class="text-input"></select>
+            </label>
+            <label class="field">
+              <span>歸屬類別（Client_Category）</span>
+              <select id="editCategorySelect" class="text-input"></select>
+            </label>
+          </div>
         </div>
         <label class="field">
           <span>工作項目（27 項）</span>
