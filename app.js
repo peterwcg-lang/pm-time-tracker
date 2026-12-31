@@ -387,6 +387,8 @@
         projects: data.projects || [],
         workItems: data.workItems || [],
         recentDescriptionsByCode: data.recentDescriptionsByCode || {},
+        manualNameHistory: data.manualNameHistory || [],
+        topCombos: data.topCombos || [],
         todayLogs: data.todayLogs || [],
         updatedAt: data.serverTime || taipeiNowParts().hms
       };
