@@ -61,10 +61,39 @@
 
   function findSpecialMeta(code, manualName) {
     const nm = String(manualName || "").trim();
+    const targetCode = String(code || "").trim().toUpperCase();
+
+    // 1. 優先依照「歷史項目」最新紀錄自動預填（先查雲端 manualNameMetaMap，再查今日剛新增紀錄）
+    if (nm) {
+      const todayMatch = (state.todayLogs || []).find((l) => {
+        const lCode = String(l.clientCode || "").trim().toUpperCase();
+        return String(l.clientNameManual || "").trim() === nm && (!targetCode || lCode === targetCode);
+      }) || (state.todayLogs || []).find((l) => String(l.clientNameManual || "").trim() === nm);
+      if (todayMatch && (todayMatch.workType || todayMatch.clientCategory)) {
+        return {
+          defaultWorkType: String(todayMatch.workType || "內部行政").trim(),
+          clientCategory: String(todayMatch.clientCategory || "行政").trim(),
+        };
+      }
+
+      const histMeta = (state.cache && state.cache.manualNameMetaMap) || {};
+      const byCodeKey = targetCode ? histMeta[`${targetCode}||${nm}`] : null;
+      const foundHist = byCodeKey || histMeta[nm];
+      if (foundHist && (foundHist.workType || foundHist.clientCategory)) {
+        return {
+          defaultWorkType: String(foundHist.workType || "內部行政").trim(),
+          clientCategory: String(foundHist.clientCategory || "行政").trim(),
+        };
+      }
+    }
+
+    // 2. 其次依 Master_Projects 對應預設
     if (code && nm) {
       const map = getMasterSpecialMetaMap(code);
       if (map[nm]) return map[nm];
     }
+
+    // 3. 最後退回特殊專案基底預設
     const base = findSpecialProject(code);
     return {
       clientCategory: String(base.clientCategory || "行政").trim(),
@@ -458,6 +487,7 @@
         workItems: data.workItems || [],
         recentDescriptionsByCode: data.recentDescriptionsByCode || {},
         manualNameHistory: data.manualNameHistory || [],
+        manualNameMetaMap: data.manualNameMetaMap || {},
         topCombos: data.topCombos || [],
         todayLogs: data.todayLogs || [],
         updatedAt: data.serverTime || taipeiNowParts().hms

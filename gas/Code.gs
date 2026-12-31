@@ -223,16 +223,34 @@ function handleBootstrap_(targetDate) {
       }
     }
 
-    // 由最新往回擷取每個「專案類別||專案代號」最近 5 筆不重複 Work_Description，以及歷史手動名稱選項（manualNameHistory）
+    // 由最新往回擷取每個「專案類別||專案代號」最近 5 筆不重複 Work_Description，以及歷史手動名稱選項（manualNameHistory）與最新預設屬性（manualNameMetaMap）
     const manualNameHistory = [];
+    const manualNameMetaMap = {};
     for (let i = logVals.length - 1; i >= 0; i--) {
       const r = logVals[i];
+      const wt = String(r[7] || "").trim();
       const cat = String(r[8] || "").trim();
       const code = String(r[9] || "").trim();
       const statKey = cat + "||" + code;
       const manualNm = String(r[10] || "").trim();
       if (manualNm && manualNameHistory.length < 40 && manualNameHistory.indexOf(manualNm) === -1) {
         manualNameHistory.push(manualNm);
+      }
+      if (manualNm && (wt || cat)) {
+        const upCode = code.toUpperCase();
+        const codeKey = (upCode === "ALL" || upCode === "公司") ? (upCode + "||" + manualNm) : "";
+        if (codeKey && !manualNameMetaMap[codeKey]) {
+          manualNameMetaMap[codeKey] = {
+            workType: wt || "內部行政",
+            clientCategory: cat || "行政"
+          };
+        }
+        if (!manualNameMetaMap[manualNm]) {
+          manualNameMetaMap[manualNm] = {
+            workType: wt || "內部行政",
+            clientCategory: cat || "行政"
+          };
+        }
       }
       const desc = String(r[12] || "").trim();
       const itemName = String(r[11] || "").trim();
@@ -323,6 +341,7 @@ function handleBootstrap_(targetDate) {
     todayLogs: todayLogs,
     recentDescriptionsByCode: recentDescMap,
     manualNameHistory: typeof manualNameHistory !== "undefined" ? manualNameHistory : [],
+    manualNameMetaMap: typeof manualNameMetaMap !== "undefined" ? manualNameMetaMap : {},
     topCombos: topCombos
   };
 }
