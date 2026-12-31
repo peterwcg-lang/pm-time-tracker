@@ -112,6 +112,8 @@ function handleBootstrap_(targetDate) {
   const projectWorkItemUsage30d = {}; // { clientCategory||clientCode: { workItemName: count } }
   const todayLogs = [];
   const recentDescMap = {}; // { clientCode: [desc1..5] }
+  const manualNameHistory = [];
+  const manualNameMetaMap = {};
   const comboMap = {}; // { comboKey: { count, lastUsedAt, ... } }
   let topCombos = [];
 
@@ -224,8 +226,6 @@ function handleBootstrap_(targetDate) {
     }
 
     // 由最新往回擷取每個「專案類別||專案代號」最近 5 筆不重複 Work_Description，以及歷史手動名稱選項（manualNameHistory）與最新預設屬性（manualNameMetaMap）
-    const manualNameHistory = [];
-    const manualNameMetaMap = {};
     for (let i = logVals.length - 1; i >= 0; i--) {
       const r = logVals[i];
       const wt = String(r[7] || "").trim();
@@ -340,8 +340,8 @@ function handleBootstrap_(targetDate) {
     workItems: workItems,
     todayLogs: todayLogs,
     recentDescriptionsByCode: recentDescMap,
-    manualNameHistory: typeof manualNameHistory !== "undefined" ? manualNameHistory : [],
-    manualNameMetaMap: typeof manualNameMetaMap !== "undefined" ? manualNameMetaMap : {},
+    manualNameHistory: manualNameHistory,
+    manualNameMetaMap: manualNameMetaMap,
     topCombos: topCombos
   };
 }
